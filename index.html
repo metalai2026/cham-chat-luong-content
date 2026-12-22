@@ -108,12 +108,13 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
 .frames figure{margin:0}.frames img{width:100%;border-radius:8px;display:block}.frames figcaption{font-size:11px;color:#5b6b7f;text-align:center;margin-top:3px}
 input[type=file]{width:100%}
 
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0;position:sticky;top:8px;z-index:50;background:rgba(244,248,253,.92);backdrop-filter:blur(10px);padding:8px;border-radius:18px;box-shadow:0 10px 30px rgba(11,31,58,.10)}
 .tabbtn{padding:16px;border-radius:16px;border:2px solid #d7e3f2;background:#fff;text-align:left;cursor:pointer}
 .tabbtn b{display:block;font-size:18px;color:var(--navy)}
 .tabbtn span{display:block;color:#5b6b7f;margin-top:4px;line-height:1.45}
 .tabbtn.active{border-color:var(--blue);background:#eef6ff;box-shadow:0 8px 24px rgba(14,111,216,.14)}
-@media(max-width:640px){.tabs{grid-template-columns:1fr}}
+@media(max-width:640px){.tabs{grid-template-columns:1fr 1fr;top:6px;padding:6px;gap:8px}.tabbtn{padding:10px}.tabbtn b{font-size:14px}.tabbtn span{display:none}}
+.tabs.stuck .tabbtn{padding:10px 14px}.tabs.stuck .tabbtn span{display:none}.tabs.stuck .tabbtn b{font-size:16px}
 </style>
 </head>
 <body>
@@ -1954,6 +1955,10 @@ function switchTab(name){
 $("tabBtnText").addEventListener("click",function(){switchTab("text");});
 $("tabBtnVideo").addEventListener("click",function(){switchTab("video");});
 switchTab(location.hash==="#video"?"video":(localStorage.getItem("chamContentTab")||"text"));
+window.addEventListener("scroll",function(){
+ var tabs=document.querySelector(".tabs");
+ if(tabs)tabs.classList.toggle("stuck",tabs.getBoundingClientRect().top<=10&&window.scrollY>120);
+},{passive:true});
 loadAiConfig();
 
 renderHistory();renderCalibration();
