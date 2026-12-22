@@ -1043,6 +1043,56 @@ function scriptAudit(script,duration,platform){
  return {items:items,score:score,words:w,wpm:wpm,aiRisk:ai.risk,errors:errors};
 }
 
+
+/* ---------- Marketing rubric for video/script: 15+15+25+20+10+15=100 ---------- */
+function statusFrac(items,names){
+ var picked=items.filter(function(x){return names.some(function(n){return x.name.indexOf(n)>=0;});});
+ if(!picked.length)return 0;
+ return picked.reduce(function(a,x){return a+(x.status==="pass"?1:x.status==="warn"?0.5:0);},0)/picked.length;
+}
+function videoRubricScore(script,scriptRes,techAudit,analysis,platform,visual){
+ var hasScript=!!(script&&script.trim());
+ var t=(script||"").toLowerCase();
+ var pain=sig(t,RE.pain),benefit=sig(t,RE.benefit),proof=sig(t,RE.proof),cta=sig(t,RE.cta),offer=sig(t,RE.offer),price=sig(t,RE.price);
+ var groups=[];
+ function group(name,max,frac,note){groups.push({name:name,max:max,score:Math.round(max*clamp01(frac)),note:note});}
+ /* 1 Strategy 15 */
+ var stratFrac=0.15;
+ if(analysis){
+   stratFrac=clamp01(0.25
+     +(analysis.purpose&&analysis.purpose.occupation?0.25:0)
+     +(analysis.strict?Math.max(0,(10-analysis.strict.fails*1.4-analysis.strict.warns*0.5)/10)*0.3:0)
+     +(analysis.foundation?analysis.foundation.score/100*0.2:0));
+ }
+ group("Chiến lược marketing",15,stratFrac,analysis?("Mục đích: "+analysis.purpose.goal+" · Tệp khách: "+analysis.purpose.audience+" · Dạng: "+analysis.mainType):"Chưa có kịch bản để xác định mục đích và tệp khách.");
+ /* 2 Hook 15 */
+ var hookFrac=hasScript?statusFrac(scriptRes.items,["Hook 3 giây"])*0.75+(visual&&visual.trim().length>=15?0.25:0.08):0.08;
+ group("Hook 3 giây đầu",15,hookFrac,hasScript?"Hook trong kịch bản + hình ảnh/chữ 3 giây đầu. In hoa câu hook để nhấn mạnh không bị trừ điểm.":"Chưa có kịch bản/mô tả 3 giây đầu.");
+ /* 3 Script 25 */
+ var scriptFrac=hasScript?statusFrac(scriptRes.items,["Nhịp nói","Painpoint","Bằng chứng","Offer","lạm dụng AI"]):0;
+ group("Kịch bản và dẫn dắt nội dung",25,scriptFrac,hasScript?"Painpoint, lợi ích, bằng chứng, offer, nhịp nói và giọng người thật.":"Chưa có kịch bản/transcript.");
+ /* 4 Visual/audio/edit 20 */
+ group("Hình ảnh, âm thanh và dựng video",20,techAudit?techAudit.techScore/100:0,"Khung hình, độ phân giải, thời lượng, sáng/tương phản, chuyển động, âm thanh, phụ đề/vùng an toàn.");
+ /* 5 CTA 10 */
+ var ctaFrac=hasScript?statusFrac(scriptRes.items,["CTA cuối"]):0;
+ group("CTA và chuyển đổi",10,ctaFrac,hasScript?"Một CTA chính, rõ hành động, nằm sau lợi ích/offer.":"Chưa có kịch bản để kiểm tra CTA.");
+ /* 6 Platform/compliance/brand 15 */
+ var errFrac=hasScript?statusFrac(scriptRes.items,["Từ ngữ hạn chế"]):0.4;
+ var brandFrac=analysis&&analysis.counts&&analysis.counts.brand>0?1:0.45;
+ group("Nền tảng, tuân thủ và thương hiệu",15,errFrac*0.65+brandFrac*0.35,"Từ ngữ hạn chế theo "+(platform||"nền tảng")+", dấu ấn thương hiệu và giọng riêng.");
+ var total=groups.reduce(function(a,g){return a+g.score;},0);
+ var caps=[];
+ function cap(limit,reason){if(total>limit)total=limit;caps.push(reason+" Trần "+limit+" điểm.");}
+ if(!hasScript)cap(74,"Chưa có kịch bản/transcript nên chưa đủ dữ liệu chấm content video.");
+ if(analysis&&(!(analysis.purpose&&analysis.purpose.occupation)||analysis.strict.fails>=3))cap(74,"Mục đích/tệp khách chưa đủ rõ.");
+ if(hasScript&&pain===0)cap(59,"Kịch bản không có painpoint cụ thể của khách.");
+ if(analysis&&analysis.mainType==="Chuyển đổi"&&(cta===0||(offer===0&&price===0)))cap(69,"Video chuyển đổi thiếu CTA hoặc offer/promotion rõ.");
+ if(hasScript&&/\?|bí mật|sự thật|kết quả/.test(wordsOf(script).slice(0,14).join(" ").toLowerCase())&&proof===0&&benefit===0)cap(69,"Hook hứa hẹn nhưng thân kịch bản chưa trả bằng lợi ích/bằng chứng.");
+ if(scriptRes&&scriptRes.errors&&scriptRes.errors.some(function(e){return e.risk==="Cao";}))cap(49,"Kịch bản có cam kết/từ ngữ rủi ro cao, có thể gây hiểu lầm hoặc vi phạm chính sách nền tảng.");
+ if(scriptRes&&scriptRes.aiRisk>=75)cap(69,"Lời thoại có dấu hiệu lạm dụng AI viết ở mức cao, thiếu chi tiết/giọng người thật.");
+ return {groups:groups,total:total,caps:caps};
+}
+
 function analyzeContent(rawText,ctx,overrides,ignored){
  ctx=ctx||{};overrides=overrides||{};
  var text=(rawText||"").trim();
@@ -1196,7 +1246,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
 }
 var SAMPLE_GOOD="Chủ doanh nghiệp đang mất 2 tiếng mỗi ngày chỉ để trả lời inbox hỏi giá?\n\nTheo khảo sát nội bộ với 120 chủ hộ kinh doanh online, phần lớn khách rời đi khi chờ phản hồi quá 15 phút. Metal.AI hỗ trợ soạn sẵn câu trả lời theo đúng bảng giá của anh/chị, nhân viên chỉ cần kiểm tra và bấm gửi.\n\nGói Skills hiện là 399.000đ, có file hướng dẫn chi tiết và bảo hành kỹ thuật trọn đời. Anh/chị có thể xem demo trên chính sản phẩm của mình trước khi quyết định, không bắt buộc mua.\n\nNhắn tin cho fanpage để nhận demo miễn phí và được tư vấn đúng ngành của anh/chị.";
 var SAMPLE_BAD="Hôm nay là một ngày đẹp trời, shop xin giới thiệu sản phẩm chất lượng cao, giá cả hợp lý, phục vụ tận tâm.\n\nSản phẩm đa dạng mẫu mã, uy tín hàng đầu, hân hạnh phục vụ quý khách.\n\nQuý khách quan tâm liên hệ để biết thêm chi tiết nhé.";
-if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,aiAbuseAudit:aiAbuseAudit,scriptAudit:scriptAudit,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
+if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,aiAbuseAudit:aiAbuseAudit,scriptAudit:scriptAudit,videoRubricScore:videoRubricScore,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
 
 /* ---------- UI ---------- */
 if(typeof document!=="undefined"){
@@ -1579,6 +1629,9 @@ async function scoreVideo(){
  var platform=$("videoPlatform").value;
  var scriptRes=scriptAudit($("videoScript").value,meta.duration,platform);
  var audit=videoAudit(meta,frames,audio,scriptRes,platform,$("videoVisual").value);
+ var scriptText=$("videoScript").value;
+ var analysis=scriptText.trim()?analyzeContent(scriptText,Object.assign(readCtx(),{platform:platform,visual:$("videoVisual").value}),{},{}):null;
+ var rubric=videoRubricScore(scriptText,scriptRes,audit,analysis,platform,$("videoVisual").value);
  function renderItems(list){
    return list.map(function(x){
      var tag=x.status==="pass"?'<span class="tag green">Đạt</span>':x.status==="warn"?'<span class="tag amber">Cần cải thiện</span>':'<span class="tag red">Trượt</span>';
@@ -1589,7 +1642,12 @@ async function scoreVideo(){
    }).join("");
  }
  $("videoResult").innerHTML=
-  '<p class="kv"><b>Điểm video tổng:</b> '+audit.total+'/100 · <b>Kỹ thuật/hình/âm thanh:</b> '+audit.techScore+'/100 · <b>Kịch bản:</b> '+(scriptRes.words?scriptRes.score+"/100":"chưa có kịch bản")+'</p>'+
+  '<p class="kv"><b>Điểm video tổng theo chuẩn marketing:</b> '+rubric.total+'/100 · <b>Kỹ thuật/hình/âm thanh:</b> '+audit.techScore+'/100 · <b>Kịch bản:</b> '+(scriptRes.words?scriptRes.score+"/100":"chưa có kịch bản")+'</p>'+
+  '<h3>Bảng điểm chuẩn marketing 100 điểm</h3>'+
+  rubric.groups.map(function(g){
+    return '<div class="bar-row"><span>'+esc(g.name)+' ('+g.max+')</span><div class="bar"><i style="width:'+Math.round(g.score/g.max*100)+'%"></i></div><b>'+g.score+'/'+g.max+'</b></div><p class="hint" style="margin:2px 0 8px">'+esc(g.note)+'</p>';
+  }).join("")+
+  (rubric.caps.length?rubric.caps.map(function(c){return '<div class="issue red"><span class="tag red">Trần điểm</span>'+esc(c)+'</div>';}).join(""):"")+
   '<p class="kv"><b>File:</b> '+esc(meta.name)+' · '+meta.width+'x'+meta.height+' · '+fmtSec(meta.duration)+' · '+(meta.size/1048576).toFixed(1)+' MB · <b>Nền tảng:</b> '+esc(platform)+'</p>'+
   '<h3>Kiểm tra kỹ thuật, hình ảnh và âm thanh</h3>'+renderItems(audit.items)+
   '<h3>Kiểm tra content và kịch bản</h3>'+renderItems(scriptRes.items)+
