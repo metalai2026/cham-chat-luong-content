@@ -257,7 +257,7 @@ var ERROR_RULES=[
  {id:"personal",group:"Chạm thuộc tính cá nhân",risk:"Cao",pattern:W+"bạn (đang |bị |là )?(béo phì|béo|già|nghèo|thất nghiệp|ế|ly hôn|mắc bệnh|tiểu đường|hói|nám|sạm)"+E,reason:"Ám chỉ trực tiếp thuộc tính cá nhân của người xem là lỗi quảng cáo kinh điển trên Meta/TikTok.",replacement:"nhiều người đang gặp tình trạng này",safe:true},
  {id:"scarcity",group:"Khan hiếm giả / đe dọa",risk:"Trung bình",pattern:W+"(chỉ còn \\d+ suất|duy nhất hôm nay|chỉ hôm nay|hết hạn sau \\d+|nhanh tay kẻo|cơ hội cuối cùng|không mua là tiếc|đừng bỏ lỡ)"+E,reason:"Khan hiếm/cấp bách phải có thật và kiểm chứng được; khan hiếm giả làm mất niềm tin và dễ bị báo cáo.",replacement:"ưu đãi áp dụng trong thời gian chương trình còn hiệu lực",safe:true},
  {id:"clickbait",group:"Giật gân / clickbait",risk:"Trung bình",pattern:W+"(không thể tin nổi|gây sốc|bí mật động trời|kết quả bất ngờ|ai xem cũng phải|chấn động)"+E,reason:"Hook giật gân mà nội dung không trả đúng lời hứa sẽ bị giảm phân phối và mất niềm tin.",replacement:"điều nhiều người chưa để ý",safe:true},
- {id:"teencode",group:"Teencode / viết lái",risk:"Trung bình",pattern:W+"(ko|k|dc|đc|j|z|mk|mik|bít|hum nay|lun|zậy|thía|iu|thik)"+E,reason:"Teencode/viết lái làm giảm độ tin cậy, khó hiểu với tệp 35–65 tuổi và trông giống nội dung lách kiểm duyệt.",replacement:function(m){var map={ko:"không",k:"không",dc:"được","đc":"được",j:"gì",z:"vậy",mk:"mình",mik:"mình","bít":"biết","hum nay":"hôm nay",lun:"luôn","zậy":"vậy","thía":"thế",iu:"yêu",thik:"thích"};return map[m.toLowerCase()]||m;},safe:true},
+ {id:"teencode",group:"Teencode / viết lái",risk:"Trung bình",pattern:W+"(ko|dc|đc|mk|mik|bít|hum nay|lun|zậy|thía|iu|thik)"+E,reason:"Teencode/viết lái làm giảm độ tin cậy, khó hiểu với tệp 35–65 tuổi và trông giống nội dung lách kiểm duyệt.",replacement:function(m){var map={ko:"không",dc:"được","đc":"được",mk:"mình",mik:"mình","bít":"biết","hum nay":"hôm nay",lun:"luôn","zậy":"vậy","thía":"thế",iu:"yêu",thik:"thích"};return map[m.toLowerCase()]||m;},safe:true},
  {id:"slang",group:"Tiếng lóng / không hợp độ tuổi",risk:"Thấp",pattern:W+"(đỉnh của chóp|xịn sò|hot hit|bùng nổ doanh số|sập sàn|giá sốc|sale sập|chốt đơn ầm ầm)"+E,reason:"Tiếng lóng bán hàng làm giảm uy tín với tệp 45–65 tuổi và khách doanh nghiệp.",replacement:"đáng chú ý",safe:true},
  {id:"profanity",group:"Từ tục / phân biệt",risk:"Cao",pattern:W+"(đồ ngu|ngu ngốc|đáng ghét|kém cỏi|vô dụng)"+E,reason:"Ngôn từ xúc phạm/phân biệt có thể bị gỡ bài và khóa tính năng quảng cáo.",replacement:"chưa hiệu quả",safe:true},
  {id:"unsupportedstat",group:"Claim thiếu căn cứ",risk:"Trung bình",pattern:"\\d[\\d.,]*\\s*(khách hàng|người dùng|học viên|doanh nghiệp)\\s+(tin dùng|đã dùng|đã mua|hài lòng)",reason:"Số liệu khách hàng cần nguồn hoặc cách tính rõ ràng, nếu không là claim thiếu căn cứ.",replacement:"nhiều khách hàng đã lựa chọn",safe:false},
@@ -307,6 +307,9 @@ function scanErrors(text,platform,ignored){
    });
  }
  /* drop ignored + overlaps (keep earlier/longer) */
+ /* Guard: only whole words/phrases are ever highlighted, never single letters
+    (e.g. the "k" in "kế toán" or "kỳ" must never be flagged). */
+ found=found.filter(function(e){return e.text.trim().length>=2&&!/^[\p{L}]$/u.test(e.text.trim());});
  found=found.filter(function(e){return !ignored[e.ruleId+"|"+e.text.toLowerCase()];});
  found.sort(function(a,b){return a.start-b.start||(b.end-b.start)-(a.end-a.start);});
  var kept=[],lastEnd=-1;
