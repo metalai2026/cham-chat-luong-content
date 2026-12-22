@@ -245,7 +245,7 @@ input[type=file]{width:100%}
       <div class="roles" id="roles"></div>
       <p class="kv" id="lenses" style="margin-top:12px"></p>
 
-      <h3>3 hook thay thế</h3>
+      <h3>Hook thay thế theo PAS - AIDA - HSSBC - Storytelling</h3>
       <ul class="tight" id="hooks"></ul>
       <h3>CTA thay thế</h3>
       <ul class="tight" id="ctas"></ul>
@@ -1286,12 +1286,18 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  if(ctx.visual||ctx.transcript||/Video/.test(ctx.format||""))lenses.push(8);
  lenses=Array.from(new Set(lenses)).sort(function(a,b){return a-b;});
  /* hooks / ctas / rewrite — never invent numbers, proof or price */
- var product=ctx.product||"sản phẩm/dịch vụ này";
- var painPhrase=c.pain>0?"vấn đề anh/chị đang gặp mỗi ngày":"một việc đang tốn nhiều thời gian hơn mức cần thiết";
+ var product=ctx.product||"giải pháp này";
+ var audienceLabel=(purpose.audience&&!/chưa gọi tên/i.test(purpose.audience))?purpose.audience.split(",")[0]:"anh/chị";
+ var sentences=text.split(/[\n.!?]+/).map(function(x){return x.trim();}).filter(function(x){return x.length>12;});
+ var painSentence=sentences.filter(function(x){return /mất|tốn|chậm|khó|rối|chưa|không biết|hỏi giá|chưa chốt|im lặng|rơi khách|bận|quá tải|sai sót|đau|mệt/i.test(x);})[0]||"";
+ var painPhrase=painSentence?painSentence.replace(/^(anh\/chị|bạn|mình|shop|chúng tôi)\s+/i,"").replace(/\?$/,""):"một việc đang tốn nhiều thời gian hơn mức cần thiết";
+ var proofPhrase=c.proof>0?"bằng chứng/demo thật trong bài":"một ví dụ thật, demo hoặc số liệu có nguồn";
+ var offerPhrase=ctx.offer?(" Ưu đãi hiện tại: "+ctx.offer+"."):"";
  var hooks=[
-   "Anh/chị có đang mất thời gian vì "+painPhrase+" không?",
-   "3 điều cần kiểm tra trước khi chọn "+product+" — điều thứ hai nhiều người hay bỏ qua.",
-   "Từ trải nghiệm thật: cách xử lý "+painPhrase+" mà không cần làm phức tạp thêm."
+  {formula:"PAS",text:"[Problem] "+audienceLabel+" đang gặp cảnh: "+painPhrase+"? [Agitate] Cứ để vậy, mỗi ngày lại mất thêm thời gian, khách chờ lâu hơn và cơ hội chốt cũng trôi đi. [Solution] Đây là cách xử lý bằng "+product+" mà không cần làm phức tạp thêm."+offerPhrase,why:"Đi đúng PAS: gọi tên vấn đề, khuấy hậu quả thật, rồi mới đưa giải pháp."},
+  {formula:"AIDA",text:"[Attention] Đừng vội chọn "+product+" nếu chưa kiểm tra điều này. [Interest] Vấn đề nằm ở chỗ: "+painPhrase+". [Desire] Khi xử lý đúng, anh/chị tiết kiệm thời gian và ra quyết định chắc hơn nhờ "+proofPhrase+". [Action] Xem tiếp để biết bước đầu tiên cần làm."+offerPhrase,why:"Đi đúng AIDA: gây chú ý, tạo quan tâm, nuôi mong muốn bằng lợi ích/bằng chứng, rồi kêu gọi hành động."},
+  {formula:"HSSBC",text:"[Hook] "+audienceLabel+" ơi, "+painPhrase+" — xử lý sao cho gọn? [Selling Point A] Điểm khác biệt của "+product+" nằm ở cách giải quyết đúng tình huống này. [Selling Point B] Cộng thêm "+proofPhrase+" để anh/chị yên tâm hơn. [Branding] Đây là cách làm thực tế, nói rõ cả điều làm được và giới hạn. [CTA] Nhắn tin để xem cách áp dụng vào trường hợp của anh/chị."+offerPhrase,why:"Đi đúng HSSBC: Hook, điểm bán độc nhất, điểm bán củng cố niềm tin, dấu ấn thương hiệu, CTA."},
+  {formula:"Storytelling",text:"[Mở cảnh] Có một buổi tối, "+audienceLabel+" nhìn lại và nhận ra: "+painPhrase+". [Xung đột] Làm theo cách cũ thì càng lúc càng rối. [Bước ngoặt] Chỉ khi đổi cách xử lý bằng "+product+", mọi việc mới bắt đầu rõ ràng hơn. [Bài học/CTA] Nếu anh/chị đang ở đúng đoạn này, hãy xem cách làm ở phần tiếp theo."+offerPhrase,why:"Đi đúng Storytelling: mở cảnh thật, xung đột, bước ngoặt, bài học và lời mời hành động."}
  ];
  var ctas=[
    "Nhắn tin cho page để nhận tư vấn đúng trường hợp của anh/chị.",
@@ -1301,10 +1307,10 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var cleanText=text;
  errors.slice().sort(function(a,b){return b.start-a.start;}).forEach(function(e){if(e.safe)cleanText=cleanText.slice(0,e.start)+e.replacement+cleanText.slice(e.end);});
  var rewriteLines=[];
- rewriteLines.push(hooks[0]);
+ rewriteLines.push(hooks[0].text);
  rewriteLines.push("");
  var bodyLines=cleanText.split(/\n+/).map(function(s){return s.trim();}).filter(Boolean);
- if(bodyLines.length&&bodyLines[0]!==hooks[0])rewriteLines.push(bodyLines.join("\n"));
+ if(bodyLines.length&&bodyLines[0]!==hooks[0].text)rewriteLines.push(bodyLines.join("\n"));
  if(c.proof===0)rewriteLines.push("\n[Bổ sung bằng chứng thật tại đây: demo, case khách hàng hoặc số liệu có nguồn — không tự bịa.]");
  if(c.cta===0)rewriteLines.push("\n"+ctas[0]);
  var rewrite=rewriteLines.join("\n").replace(/\n{3,}/g,"\n\n").trim();
@@ -1524,7 +1530,7 @@ function render(r){
  ];
  $("roles").innerHTML=roles.map(function(x){return '<div class="role"><b>'+esc(x[0])+'</b><div>'+esc(x[1])+"</div></div>";}).join("");
  $("lenses").innerHTML="<b>Lăng kính bot đã dùng:</b> "+r.lenses.map(function(i){return esc(LENSES[i-1]);}).join(" · ");
- $("hooks").innerHTML=r.hooks.map(function(h){return "<li>"+esc(h)+"</li>";}).join("");
+ $("hooks").innerHTML=r.hooks.map(function(h){return "<li><b>"+esc(h.formula)+":</b> "+esc(h.text)+"<br><span class=\"hint\">"+esc(h.why)+"</span></li>";}).join("");
  $("ctas").innerHTML=r.ctas.map(function(h){return "<li>"+esc(h)+"</li>";}).join("");
  $("rewrite").textContent=r.rewrite;
  $("measure").innerHTML='<p class="kv"><b>Chỉ số chính cần theo dõi:</b> '+esc(r.metric)+'.</p><p class="kv"><b>A/B test ưu tiên:</b> '+esc(r.abTest)+' Chỉ số bảo vệ: không để tỷ lệ comment tiêu cực và chi phí/lead xấu đi.</p>';
