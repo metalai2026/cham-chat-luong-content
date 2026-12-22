@@ -262,6 +262,23 @@ input[type=file]{width:100%}
   </section>
 </div>
 
+<section class="card" style="margin-top:18px" aria-label="AI đọc ngữ nghĩa">
+  <h2>AI đọc ngữ nghĩa sâu (tùy chọn)</h2>
+  <p class="hint">Phần chấm quy tắc chạy ngay trên trình duyệt. Khi anh bấm nút AI, content mới được gửi tới nhà cung cấp AI anh cấu hình để đọc ngữ nghĩa: mục đích, tệp khách, insight thật hay nói chung chung, thông điệp, điểm mạnh/yếu kèm trích đoạn. API key chỉ lưu trên trình duyệt này, không nằm trong mã nguồn website. Không dùng trên máy dùng chung.</p>
+  <details>
+    <summary>Cấu hình nhà cung cấp AI</summary>
+    <div class="ctxgrid" style="margin-top:10px">
+      <label>Endpoint chat (OpenAI-compatible)<input id="aiEndpoint" value="https://api.openai.com/v1/chat/completions"></label>
+      <label>Model<input id="aiModel" value="gpt-4o-mini"></label>
+      <label>Model nghe lời thoại<input id="aiAsrModel" value="whisper-1"></label>
+      <label>API key<input id="aiKey" type="password" autocomplete="off" placeholder="Chỉ lưu trên trình duyệt này"></label>
+    </div>
+    <div class="row"><button class="small" id="btnSaveAi" type="button">Lưu cấu hình trên trình duyệt</button><button class="small danger" id="btnClearAi" type="button">Xóa API key</button></div>
+  </details>
+  <div class="row"><button class="primary" id="btnAiSemantic" type="button">AI đọc ngữ nghĩa content đang chấm</button></div>
+  <div id="aiSemanticResult"><p class="hint">Chưa chạy AI ngữ nghĩa. Chấm content ở mục 1 trước, cấu hình API key, rồi bấm nút trên.</p></div>
+</section>
+
 <section class="card" style="margin-top:18px" aria-label="Chấm điểm video">
   <h2>3. Chấm điểm video và kiểm tra kịch bản</h2>
   <p class="hint">Tải video lên để bot kiểm tra khung hình, thời lượng, độ phân giải, chuyển động, âm thanh và kịch bản/lời thoại. Video được xử lý ngay trên trình duyệt của anh, không gửi lên máy chủ. Dán kịch bản hoặc transcript để bot đối chiếu hook 3 giây đầu, nhịp nói, painpoint, bằng chứng, offer và CTA đã chuẩn chưa.</p>
@@ -283,7 +300,10 @@ input[type=file]{width:100%}
       <div class="row">
         <button class="primary" id="btnScoreVideo" type="button">Chấm video ngay</button>
         <button id="btnUseScript" type="button">Đưa kịch bản lên ô chấm content</button>
+        <button id="btnAsr" type="button">AI nghe lời thoại từ video</button>
+        <button id="btnOcr" type="button">OCR chữ trên khung hình</button>
       </div>
+      <div id="videoAiResult"></div>
       <div id="videoResult"><p class="hint">Chưa có video. Anh chọn file video, dán kịch bản nếu có, rồi bấm “Chấm video ngay”.</p></div>
     </div>
   </div>
@@ -294,7 +314,12 @@ input[type=file]{width:100%}
   <p class="hint">Lịch sử lưu ngay trên trình duyệt của anh (localStorage), không gửi đi đâu. Tỷ lệ tham chiếu: truyền thông 30–40%, tương tác 25–35%, chuyển đổi 25–35%, viết cho có tối đa 10%.</p>
   <div id="mixStats"></div>
   <div id="history"></div>
-  <div class="row"><button class="small danger" id="btnClearHistory" type="button">Xóa toàn bộ lịch sử</button></div>
+  <div id="calibrationDashboard"></div>
+  <div class="row">
+    <button class="small" id="btnExportHistory" type="button">Xuất lịch sử + kết quả thật (JSON)</button>
+    <label class="small" style="display:inline-block">Nhập JSON<input id="importHistory" type="file" accept="application/json" style="width:auto"></label>
+    <button class="small danger" id="btnClearHistory" type="button">Xóa toàn bộ lịch sử</button>
+  </div>
 </section>
 
 <footer>Bot chấm chất lượng content v1 · Rubric 100 điểm · Ngưỡng đăng 70 · Test quảng cáo 85 · Điểm trước khi đăng không thay thế số liệu hiệu quả thật sau khi đăng.</footer>
@@ -1093,6 +1118,38 @@ function videoRubricScore(script,scriptRes,techAudit,analysis,platform,visual){
  return {groups:groups,total:total,caps:caps};
 }
 
+
+/* ---------- AI semantic / ASR / OCR / calibration helpers ---------- */
+function normalizeTokens(text){
+ return (text||"").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}\s]/gu," ").split(/\s+/).filter(function(x){return x.length>1;});
+}
+function textSimilarity(a,b){
+ var A=new Set(normalizeTokens(a)),B=new Set(normalizeTokens(b));
+ if(!A.size||!B.size)return {jaccard:0,coverage:0,common:0};
+ var common=0;A.forEach(function(x){if(B.has(x))common++;});
+ return {jaccard:Math.round(common/(A.size+B.size-common)*100),coverage:Math.round(common/A.size*100),common:common};
+}
+function parseAiJson(raw){
+ var text=String(raw||"").trim().replace(/^```(?:json)?/i,"").replace(/```$/,"").trim();
+ var start=text.indexOf("{"),end=text.lastIndexOf("}");
+ if(start<0||end<start)throw new Error("AI không trả JSON hợp lệ");
+ return JSON.parse(text.slice(start,end+1));
+}
+function calibrationStats(history){
+ var h=(history||[]).filter(function(x){return x&&x.outcome&&typeof x.score==="number";});
+ function band(min,max){return h.filter(function(x){return x.score>=min&&x.score<max;});}
+ function avg(arr,key){return arr.length?Math.round(arr.reduce(function(a,x){return a+(Number(x.outcome[key])||0);},0)/arr.length*10)/10:0;}
+ var bands=[{name:"Dưới 50",items:band(0,50)},{name:"50–69",items:band(50,70)},{name:"70–84",items:band(70,85)},{name:"Từ 85",items:band(85,101)}]
+   .map(function(b){return {name:b.name,count:b.items.length,reach:avg(b.items,"reach"),comments:avg(b.items,"comments"),leads:avg(b.items,"leads"),money:avg(b.items,"money")};});
+ var hi=h.filter(function(x){return x.score>=70;}),lo=h.filter(function(x){return x.score<70;});
+ var recommendation;
+ if(h.length<5)recommendation="Chưa đủ dữ liệu: cần ít nhất 5 bài/video có kết quả thật mới nên cân nhắc đổi ngưỡng 70/85.";
+ else if(h.length<20)recommendation="Đã đủ dữ liệu sơ bộ để xem hướng, nhưng chưa nên đổi trọng số lớn; tiếp tục nhập tới 20–30 bài/video.";
+ else if(hi.length&&lo.length&&avg(hi,"leads")<=avg(lo,"leads"))recommendation="Cảnh báo mạnh: nhóm điểm từ 70 không cho lead tốt hơn nhóm dưới 70. Cần rà lại rubric, trọng số và cách nhập kết quả theo từng nền tảng/mục đích.";
+ else recommendation="Điểm dự đoán đang đi cùng hướng kết quả thật trên mẫu đủ lớn; giữ ngưỡng 70/85 và tiếp tục theo dõi theo từng nền tảng.";
+ return {count:h.length,bands:bands,hiCount:hi.length,loCount:lo.length,hiLeads:avg(hi,"leads"),loLeads:avg(lo,"leads"),recommendation:recommendation};
+}
+
 function analyzeContent(rawText,ctx,overrides,ignored){
  ctx=ctx||{};overrides=overrides||{};
  var text=(rawText||"").trim();
@@ -1246,7 +1303,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
 }
 var SAMPLE_GOOD="Chủ doanh nghiệp đang mất 2 tiếng mỗi ngày chỉ để trả lời inbox hỏi giá?\n\nTheo khảo sát nội bộ với 120 chủ hộ kinh doanh online, phần lớn khách rời đi khi chờ phản hồi quá 15 phút. Metal.AI hỗ trợ soạn sẵn câu trả lời theo đúng bảng giá của anh/chị, nhân viên chỉ cần kiểm tra và bấm gửi.\n\nGói Skills hiện là 399.000đ, có file hướng dẫn chi tiết và bảo hành kỹ thuật trọn đời. Anh/chị có thể xem demo trên chính sản phẩm của mình trước khi quyết định, không bắt buộc mua.\n\nNhắn tin cho fanpage để nhận demo miễn phí và được tư vấn đúng ngành của anh/chị.";
 var SAMPLE_BAD="Hôm nay là một ngày đẹp trời, shop xin giới thiệu sản phẩm chất lượng cao, giá cả hợp lý, phục vụ tận tâm.\n\nSản phẩm đa dạng mẫu mã, uy tín hàng đầu, hân hạnh phục vụ quý khách.\n\nQuý khách quan tâm liên hệ để biết thêm chi tiết nhé.";
-if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,aiAbuseAudit:aiAbuseAudit,scriptAudit:scriptAudit,videoRubricScore:videoRubricScore,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
+if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,aiAbuseAudit:aiAbuseAudit,scriptAudit:scriptAudit,videoRubricScore:videoRubricScore,textSimilarity:textSimilarity,parseAiJson:parseAiJson,calibrationStats:calibrationStats,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
 
 /* ---------- UI ---------- */
 if(typeof document!=="undefined"){
@@ -1280,10 +1337,21 @@ function renderCalibration(){
  else if(hi.length&&lo.length&&avgLead(hi)<=avgLead(lo))msg+=" Cảnh báo: nhóm điểm cao chưa cho lead tốt hơn nhóm điểm thấp, ngưỡng/rubric cần hiệu chỉnh lại theo kênh này.";
  else msg+=" Điểm dự đoán đang đi cùng hướng kết quả thật; tiếp tục nhập để hiệu chỉnh chắc hơn.";
  box.innerHTML='<p class="kv"><b>Hiệu chỉnh theo kết quả thật:</b> '+esc(msg)+'</p>';
+ renderCalibrationDashboard();
+}
+function renderCalibrationDashboard(){
+ var box=$("calibrationDashboard");if(!box)return;
+ var st=calibrationStats(loadHistory());
+ box.innerHTML='<h3>Bảng hiệu chỉnh điểm theo kết quả thật</h3>'+
+  '<p class="kv">Đã có <b>'+st.count+'</b> bài/video có kết quả thật. '+esc(st.recommendation)+'</p>'+
+  st.bands.map(function(b){
+    return '<div class="issue '+(b.count?"green":"amber")+'"><b class="t">Nhóm điểm '+esc(b.name)+': '+b.count+' bài/video</b>'+
+     '<div>Reach/lượt xem trung bình: '+b.reach+' · Comment chất lượng: '+b.comments+' · Lead trung bình: '+b.leads+' · Chi phí/doanh thu trung bình: '+b.money.toLocaleString("vi-VN")+'đ</div></div>';
+  }).join("");
 }
 function renderHistory(){
  var h=loadHistory(),box=$("history"),mix=$("mixStats");
- if(!h.length){box.innerHTML='<p class="hint">Chưa có lịch sử chấm.</p>';mix.innerHTML="";return;}
+ if(!h.length){box.innerHTML='<p class="hint">Chưa có lịch sử chấm.</p>';mix.innerHTML="";renderCalibrationDashboard();return;}
  var counts={"Truyền thông":0,"Tương tác":0,"Chuyển đổi":0,"Viết cho có":0};
  h.forEach(function(x){if(counts[x.type]!=null)counts[x.type]++;});
  var total=h.length;
@@ -1293,6 +1361,7 @@ function renderHistory(){
  box.innerHTML=h.map(function(x,i){
    return '<div class="histitem"><div class="sc">'+x.score+'</div><div class="tx"><b style="color:var(--navy)">'+esc(x.type)+'</b> · '+esc(x.platform)+' · '+new Date(x.at).toLocaleString("vi-VN")+'<br>'+esc(x.excerpt)+'</div><button class="small danger" data-del="'+i+'" type="button">Xóa</button></div>';
  }).join("");
+ renderCalibrationDashboard();
  Array.prototype.forEach.call(box.querySelectorAll("[data-del]"),function(b){
    b.addEventListener("click",function(){var hh=loadHistory();hh.splice(Number(b.getAttribute("data-del")),1);localStorage.setItem("chamContentHistory",JSON.stringify(hh));renderHistory();toast("Đã xóa mục lịch sử.");});
  });
@@ -1669,7 +1738,147 @@ $("btnUseScript").addEventListener("click",function(){
  window.scrollTo({top:0,behavior:"smooth"});
 });
 
-renderHistory();
+
+/* ---------- Optional AI semantic, ASR, OCR, calibration import/export ---------- */
+function loadAiConfig(){
+ try{
+   var cfg=JSON.parse(localStorage.getItem("chamContentAiConfig")||"{}");
+   if(cfg.endpoint)$("aiEndpoint").value=cfg.endpoint;
+   if(cfg.model)$("aiModel").value=cfg.model;
+   if(cfg.asrModel)$("aiAsrModel").value=cfg.asrModel;
+   if(cfg.key)$("aiKey").value=cfg.key;
+ }catch(e){}
+}
+function aiConfig(){
+ return {endpoint:$("aiEndpoint").value.trim(),model:$("aiModel").value.trim(),asrModel:$("aiAsrModel").value.trim(),key:$("aiKey").value.trim()};
+}
+$("btnSaveAi").addEventListener("click",function(){
+ localStorage.setItem("chamContentAiConfig",JSON.stringify(aiConfig()));
+ toast("Đã lưu cấu hình AI trên trình duyệt này.");
+});
+$("btnClearAi").addEventListener("click",function(){
+ $("aiKey").value="";
+ var cfg=aiConfig();cfg.key="";
+ localStorage.setItem("chamContentAiConfig",JSON.stringify(cfg));
+ toast("Đã xóa API key khỏi trình duyệt.");
+});
+$("btnAiSemantic").addEventListener("click",async function(){
+ var cfg=aiConfig(),box=$("aiSemanticResult");
+ var text=$("content").value.trim();
+ if(!text){toast("Anh dán content và chấm trước nhé.");return;}
+ if(!cfg.endpoint||!cfg.model||!cfg.key){box.innerHTML='<p class="hint">Anh cấu hình endpoint, model và API key trước nhé. Key chỉ lưu trên trình duyệt này.</p>';return;}
+ if(!state.result)score(true);
+ box.innerHTML='<p class="hint">AI đang đọc ngữ nghĩa content...</p>';
+ var prompt="Bạn là chuyên gia marketing foundation. Đọc content tiếng Việt sau và trả về DUY NHẤT một JSON hợp lệ, không markdown, theo schema: "+
+  '{"semanticScore":0,"purpose":"","audience":"","awareness":"","coreMessage":"","insightQuality":"","strengths":[{"evidence":"","note":""}],"issues":[{"evidence":"","problem":"","fix":"","impact":"cao|trung bình|thấp"}],"aiAbuseNote":"","verdict":""} '+
+  "Chấm semanticScore /100 theo: đúng mục đích/tệp khách, insight/painpoint thật, thông điệp một ý, bằng chứng, dẫn dắt tới hành động, giọng người thật. "+
+  "Mỗi nhận xét phải có trích đoạn evidence nguyên văn từ content. Không bịa số liệu. Viết in hoa câu hook để nhấn mạnh không phải lỗi. "+
+  "Ngữ cảnh: nền tảng="+readCtx().platform+", chế độ="+readCtx().mode+", hồ sơ thương hiệu="+(readCtx().brandProfile||"chưa khai")+
+  ", điểm quy tắc hiện tại="+(state.result?state.result.total:"chưa chấm")+".\n\nCONTENT:\n"+text;
+ try{
+   var res=await fetch(cfg.endpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+     body:JSON.stringify({model:cfg.model,temperature:0.2,messages:[{role:"system",content:"Trả lời JSON hợp lệ duy nhất."},{role:"user",content:prompt}]})});
+   if(!res.ok)throw new Error("Nhà cung cấp AI trả lỗi "+res.status);
+   var data=await res.json();
+   var raw=data.choices&&data.choices[0]&&data.choices[0].message?data.choices[0].message.content:"";
+   var ai=parseAiJson(raw);
+   var ruleScore=state.result?state.result.total:null;
+   var diff=ruleScore==null?0:Math.abs(Number(ai.semanticScore||0)-ruleScore);
+   box.innerHTML=
+    '<p class="kv"><b>Điểm ngữ nghĩa AI:</b> '+esc(ai.semanticScore)+'/100'+(ruleScore!=null?' · <b>Điểm quy tắc:</b> '+ruleScore+'/100':'')+'</p>'+
+    (diff>=15?'<div class="issue amber"><span class="tag amber">Cần xem lại</span>Hai lớp chấm lệch nhau '+diff+' điểm: có thể content tinh tế/ẩn dụ mà quy tắc đọc chưa tới, hoặc AI đang chấm dễ. Anh đọc kỹ trích đoạn bên dưới trước khi quyết định.</div>':"")+
+    '<p class="kv"><b>Mục đích AI hiểu:</b> '+esc(ai.purpose||"")+'<br><b>Tệp khách:</b> '+esc(ai.audience||"")+'<br><b>Mức độ nhận biết:</b> '+esc(ai.awareness||"")+'<br><b>Thông điệp cốt lõi:</b> '+esc(ai.coreMessage||"")+'<br><b>Chất lượng insight:</b> '+esc(ai.insightQuality||"")+'</p>'+
+    '<h3>Điểm mạnh theo ngữ nghĩa</h3>'+((ai.strengths||[]).map(function(x){return '<div class="issue green"><blockquote>'+esc(x.evidence||"")+'</blockquote><div>'+esc(x.note||"")+'</div></div>';}).join("")||'<p class="hint">AI không nêu điểm mạnh rõ.</p>')+
+    '<h3>Vấn đề theo ngữ nghĩa</h3>'+((ai.issues||[]).map(function(x){return '<div class="issue '+(x.impact==="cao"?"red":"amber")+'"><span class="tag '+(x.impact==="cao"?"red":"amber")+'">Tác động '+esc(x.impact||"")+'</span><blockquote>'+esc(x.evidence||"")+'</blockquote><div><b>Vấn đề:</b> '+esc(x.problem||"")+'</div><div><b>Cách sửa:</b> '+esc(x.fix||"")+'</div></div>';}).join("")||'<p class="hint">AI không nêu vấn đề đáng kể.</p>')+
+    '<p class="kv"><b>Lạm dụng AI viết:</b> '+esc(ai.aiAbuseNote||"")+'<br><b>Kết luận:</b> '+esc(ai.verdict||"")+'</p>';
+ }catch(e){
+   box.innerHTML='<p class="hint">Chưa chạy được AI ngữ nghĩa: '+esc(e.message||e)+'. Anh kiểm tra endpoint/model/API key và quyền CORS của nhà cung cấp. Phần chấm quy tắc vẫn dùng bình thường.</p>';
+ }
+});
+$("btnAsr").addEventListener("click",async function(){
+ var cfg=aiConfig(),box=$("videoAiResult");
+ var file=videoState.file||($("videoFile").files&&$("videoFile").files[0]);
+ if(!file){toast("Anh chọn file video trước nhé.");return;}
+ if(!cfg.key){box.innerHTML='<p class="hint">Anh cấu hình API key ở mục AI đọc ngữ nghĩa trước nhé. Chỉ khi bấm nút này video mới được gửi tới nhà cung cấp AI để nghe lời thoại.</p>';return;}
+ if(file.size>25*1024*1024){box.innerHTML='<p class="hint">File video lớn hơn 25MB, nhiều nhà cung cấp nghe lời thoại sẽ từ chối. Anh nén/cắt video ngắn hơn rồi thử lại.</p>';return;}
+ var endpoint=cfg.endpoint.replace(/\/chat\/completions\/?$/,"/audio/transcriptions");
+ box.innerHTML='<p class="hint">AI đang nghe lời thoại trong video...</p>';
+ try{
+   var form=new FormData();
+   form.append("file",file);
+   form.append("model",cfg.asrModel||"whisper-1");
+   form.append("language","vi");
+   var res=await fetch(endpoint,{method:"POST",headers:{"Authorization":"Bearer "+cfg.key},body:form});
+   if(!res.ok)throw new Error("Nhà cung cấp AI trả lỗi "+res.status);
+   var data=await res.json();
+   var transcript=(data.text||"").trim();
+   if(!transcript)throw new Error("AI không nghe ra lời thoại");
+   var script=$("videoScript").value.trim();
+   var sim=script?textSimilarity(script,transcript):null;
+   box.innerHTML='<div class="issue green"><b class="t">Transcript AI nghe được</b><blockquote>'+esc(transcript)+'</blockquote>'+
+    (sim?'<div><b>Đối chiếu kịch bản:</b> trùng khớp từ vựng '+sim.jaccard+'%, kịch bản được nói thật khoảng '+sim.coverage+'%. '+(sim.coverage<60?"Lời nói thật lệch nhiều so với kịch bản, anh kiểm tra lại hook/CTA có bị nói khác không.":"Lời nói bám kịch bản khá tốt.")+'</div>':"")+
+    '<div class="row"><button class="small" id="btnUseTranscript" type="button">Dùng transcript này làm kịch bản để chấm</button></div></div>';
+   $("btnUseTranscript").addEventListener("click",function(){$("videoScript").value=transcript;toast("Đã đưa transcript vào ô kịch bản.");});
+ }catch(e){
+   box.innerHTML='<p class="hint">Chưa nghe được lời thoại: '+esc(e.message||e)+'. Anh kiểm tra API key/model nghe lời thoại, hoặc dán transcript thủ công.</p>';
+ }
+});
+function loadTesseract(){
+ return new Promise(function(resolve,reject){
+   if(window.Tesseract)return resolve(window.Tesseract);
+   var sc=document.createElement("script");
+   sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+   sc.onload=function(){resolve(window.Tesseract);};
+   sc.onerror=function(){reject(new Error("Không tải được thư viện OCR"));};
+   document.head.appendChild(sc);
+ });
+}
+$("btnOcr").addEventListener("click",async function(){
+ var box=$("videoAiResult");
+ if(!videoState.frames||!videoState.frames.length){box.innerHTML='<p class="hint">Anh bấm “Chấm video ngay” trước để bot lấy khung hình mẫu, rồi bấm OCR.</p>';return;}
+ box.innerHTML='<p class="hint">Đang OCR chữ trên khung hình mẫu ngay trên trình duyệt, lần đầu có thể chậm...</p>';
+ try{
+   var T=await loadTesseract();
+   var lines=[];
+   var frames=videoState.frames.slice(0,4);
+   for(var i=0;i<frames.length;i++){
+     var out=await T.recognize(frames[i].src,"vie+eng");
+     var txt=(out&&out.data&&out.data.text?out.data.text:"").trim();
+     if(txt)lines.push("Khung "+fmtSec(frames[i].time)+": "+txt.replace(/\s+/g," "));
+   }
+   var ocrText=lines.join("\n");
+   if(!ocrText){box.innerHTML='<p class="hint">OCR không đọc được chữ rõ trên các khung mẫu. Có thể video ít chữ, chữ nhỏ/mờ hoặc chữ nằm ngoài khung mẫu.</p>';return;}
+   var errors=scanErrors(ocrText,$("videoPlatform").value,{});
+   box.innerHTML='<div class="issue '+(errors.length?"amber":"green")+'"><b class="t">Chữ OCR đọc được trên video</b><blockquote>'+esc(ocrText)+'</blockquote>'+
+    '<div>'+(errors.length?("Có "+errors.length+" từ/cụm chữ trên màn hình cần rà soát: "+errors.slice(0,5).map(function(e){return "“"+esc(e.text)+"”";}).join(", ")+"."):"Không phát hiện từ ngữ rủi ro trong chữ OCR đọc được.")+'</div>'+
+    '<div class="row"><button class="small" id="btnUseOcr" type="button">Đưa chữ OCR vào mô tả hình ảnh</button></div></div>';
+   $("btnUseOcr").addEventListener("click",function(){
+     var cur=$("videoVisual").value.trim();
+     $("videoVisual").value=(cur?cur+"\n":"")+"Chữ OCR trên video: "+ocrText;
+     toast("Đã đưa chữ OCR vào mô tả hình ảnh.");
+   });
+ }catch(e){
+   box.innerHTML='<p class="hint">Chưa OCR được: '+esc(e.message||e)+'. Anh mô tả chữ trên màn hình thủ công giúp em nhé.</p>';
+ }
+});
+$("btnExportHistory").addEventListener("click",function(){
+ var blob=new Blob([JSON.stringify(loadHistory(),null,2)],{type:"application/json"});
+ var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="lich-su-cham-content.json";a.click();
+ setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+});
+$("importHistory").addEventListener("change",async function(){
+ var file=this.files&&this.files[0];if(!file)return;
+ try{
+   var data=JSON.parse(await file.text());
+   if(!Array.isArray(data))throw new Error("File không đúng định dạng lịch sử");
+   localStorage.setItem("chamContentHistory",JSON.stringify(data.slice(0,200)));
+   renderHistory();renderCalibration();
+   toast("Đã nhập lịch sử và kết quả thật.");
+ }catch(e){toast("Không nhập được file JSON này.");}
+});
+loadAiConfig();
+
+renderHistory();renderCalibration();
 }
 </script>
 </body>
