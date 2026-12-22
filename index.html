@@ -126,6 +126,8 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
         <label>Định dạng
           <select id="ctxFormat"><option value="">Tự nhận diện</option><option>Bài chữ</option><option>Ảnh</option><option>Carousel</option><option>Video ngắn</option><option>Video dài</option><option>Bài website</option><option>Landing page</option></select>
         </label>
+        <label>Mục đích content<select id="ctxGoal"><option value="">Tự nhận diện</option><option>Thu lead / đăng ký</option><option>Bán hàng trực tiếp</option><option>Giáo dục / chia sẻ kiến thức</option><option>Xây niềm tin thương hiệu</option><option>Tăng tương tác cộng đồng</option><option>Kéo traffic về website</option></select></label>
+        <label>Tệp khách hàng<input id="ctxAudience" type="text" placeholder="Ví dụ: kế toán 35–44, chủ doanh nghiệp nhỏ"></label>
         <label>Ngành<input id="ctxIndustry" type="text" placeholder="Ví dụ: kế toán, mỹ phẩm, F&amp;B"></label>
         <label>Sản phẩm / dịch vụ<input id="ctxProduct" type="text" placeholder="Tên sản phẩm anh đang bán"></label>
         <label>Giá / offer<input id="ctxOffer" type="text" placeholder="Ví dụ: 399.000đ, tặng kèm..."></label>
@@ -173,6 +175,13 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
       </div>
       <div id="detectInfo" style="margin-top:10px"></div>
       <div class="row"><button class="small" id="btnRescore" type="button">Chấm lại theo nhận diện đã sửa</button></div>
+
+      <h3>Bot hiểu mục đích — tệp khách — ý nghĩa của content</h3>
+      <div id="purposeBox"></div>
+
+      <h3>Chấm khắt khe theo mục đích: 10 cửa kiểm tra</h3>
+      <p class="hint">Mỗi cửa đều nêu bằng chứng trong bài, vì sao quan trọng với mục đích/tệp khách, và cách sửa cụ thể. Trượt nhiều cửa sẽ bị áp trần điểm dù câu chữ nghe hay.</p>
+      <div id="strictBox"></div>
 
       <h3>Điểm từng tiêu chí</h3>
       <div id="criteriaBars"></div>
@@ -267,6 +276,29 @@ var ERROR_RULES=[
  {id:"aicliche",group:"Văn AI sáo rỗng",risk:"Thấp",pattern:W+"(trong thế giới ngày nay|hãy cùng khám phá|điều quan trọng cần lưu ý|giải pháp toàn diện|nâng tầm trải nghiệm|không thể phủ nhận rằng)"+E,reason:"Cụm sáo rỗng kiểu văn AI làm content giống nhau, giảm độ tin và khả năng nhớ thương hiệu.",replacement:"",safe:true},
  {id:"spelling",group:"Chính tả",risk:"Thấp",pattern:W+"(xẽ|quí khách|bắt đầu từ hôm nayy|thật sự là rất là|dể dàng|hổ trợ|sữa chữa)"+E,reason:"Lỗi chính tả làm giảm uy tín, nhất là với khách 45–65 tuổi.",replacement:function(m){var map={"xẽ":"sẽ","quí khách":"quý khách","bắt đầu từ hôm nayy":"bắt đầu từ hôm nay","thật sự là rất là":"rất","dể dàng":"dễ dàng","hổ trợ":"hỗ trợ","sữa chữa":"sửa chữa"};return map[m.toLowerCase()]||m;},safe:true}
 ];
+var ERROR_EXPLAIN={
+ "Cam kết tuyệt đối":{impact:"Khách 35–65 tuổi đọc claim tuyệt đối sẽ hỏi ngay 'dựa vào đâu?', nền tảng cũng có thể hạn chế quảng cáo vì gây hiểu lầm.",fixHow:"Bỏ mức tuyệt đối, thay bằng kết quả có điều kiện và bằng chứng kiểm chứng được (demo, case thật, số liệu có nguồn).",exception:"Chỉ giữ khi có chứng nhận/xếp hạng độc lập nêu rõ tên tổ chức và thời điểm."},
+ "Sức khỏe / ngoại hình":{impact:"Dễ bị giảm phân phối hoặc từ chối quảng cáo; đồng thời làm khách thấy bị phán xét thay vì được giúp.",fixHow:"Nói về tình trạng và cách hỗ trợ cải thiện, không hứa khỏi hẳn hay chạm vào ngoại hình người xem.",exception:"Không có ngoại lệ an toàn cho claim chữa khỏi/giảm cân thần tốc trong quảng cáo."},
+ "Tài chính / thu nhập":{impact:"Claim thu nhập là nhóm bị soi kỹ nhất; khách doanh nghiệp càng cảnh giác với hứa hẹn làm giàu nhanh.",fixHow:"Nói về việc tiết kiệm thời gian/chi phí hoặc quy trình rõ ràng, kèm điều kiện và bằng chứng thật.",exception:"Chỉ nêu con số khi là kết quả thật có thể kiểm chứng và ghi rõ điều kiện."},
+ "Chạm thuộc tính cá nhân":{impact:"Người xem cảm thấy bị chỉ đích danh điểm yếu; Meta/TikTok coi đây là ám chỉ thuộc tính cá nhân trong quảng cáo.",fixHow:"Chuyển sang nói về tình huống chung: 'nhiều người đang gặp...' thay vì 'bạn đang...'.",exception:"Trong bài chia sẻ cá nhân không chạy quảng cáo thì rủi ro thấp hơn, nhưng vẫn nên tránh."},
+ "Khan hiếm giả / đe dọa":{impact:"Nếu khan hiếm không thật, khách mất niềm tin và bài dễ bị báo cáo là gây hiểu lầm.",fixHow:"Chỉ ghi hạn chót/số suất khi có thật và kiểm chứng được; nếu không, ghi thời gian chương trình còn hiệu lực.",exception:"Giữ nguyên nếu đúng lịch khai giảng/hạn đăng ký thật và nhất quán ở trang đích."},
+ "Giật gân / clickbait":{impact:"Hook hứa quá đà mà thân bài không trả đúng sẽ làm khách thoát nhanh, thuật toán giảm phân phối.",fixHow:"Đổi hook thành điều cụ thể bài thật sự chứng minh được ở đoạn sau.",exception:"Giữ khi nội dung phía sau trả đúng lời hứa ngay trong bài."},
+ "Teencode / viết lái":{impact:"Tệp 35–65 tuổi và khách doanh nghiệp đọc teencode sẽ thấy thiếu chuyên nghiệp, giống nội dung lách kiểm duyệt.",fixHow:"Viết đầy đủ tiếng Việt; giữ giọng gần gũi bằng cách xưng hô, không bằng viết tắt.",exception:"Chỉ hợp trong cộng đồng trẻ có văn hóa riêng, không hợp bài bán hàng cho khách lớn tuổi."},
+ "Tiếng lóng / không hợp độ tuổi":{impact:"Tiếng lóng bán hàng làm giảm uy tín với khách 45–65 tuổi và chủ doanh nghiệp.",fixHow:"Thay bằng mô tả cụ thể: giảm bao nhiêu, gồm những gì, trong thời gian nào.",exception:"Có thể giữ một chút nếu thương hiệu cố ý trẻ trung và tệp khách dưới 35 tuổi."},
+ "Từ tục / phân biệt":{impact:"Có thể bị gỡ bài, hạn chế quảng cáo và làm hỏng hình ảnh thương hiệu.",fixHow:"Phê bình cách làm/quy trình, không phê bình con người.",exception:"Không nên giữ trong content thương hiệu."},
+ "Claim thiếu căn cứ":{impact:"Số liệu/chứng nhận không nguồn khiến khách nghi ngờ toàn bộ bài, kể cả phần đúng.",fixHow:"Nêu nguồn, cách tính hoặc tên tổ chức cấp; không có thì bỏ con số và dùng bằng chứng khác.",exception:"Giữ khi bổ sung được nguồn kiểm chứng ngay trong bài hoặc trang đích."},
+ "So sánh đối thủ thiếu căn cứ":{impact:"So sánh không tiêu chí vừa thiếu thuyết phục vừa có rủi ro tranh chấp.",fixHow:"So sánh theo một tiêu chí cụ thể, công bằng và có bằng chứng; hoặc chỉ nêu điểm khác biệt của mình.",exception:"Giữ khi có dữ liệu so sánh cập nhật và nêu rõ tiêu chí."},
+ "Kêu gọi tương tác rẻ tiền":{impact:"Facebook/Instagram/TikTok giảm phân phối bài đổi like/share lấy quà; tương tác thu về cũng không phải khách thật.",fixHow:"Hỏi một câu đúng trải nghiệm của tệp khách để họ tự muốn trả lời.",exception:"Minigame có thể lệ rõ ràng thì khác, nhưng vẫn không nên đổi share lấy quà."},
+ "Văn AI sáo rỗng":{impact:"Cụm sáo rỗng làm bài giống hàng nghìn bài AI khác, khách không nhớ thương hiệu và không thấy người thật đứng sau.",fixHow:"Thay bằng chi tiết thật của ngành/khách hàng: tình huống, con số, câu nói thật.",exception:"Không cần giữ; xóa đi bài thường rõ hơn."},
+ "Chính tả":{impact:"Lỗi chính tả làm khách lớn tuổi đánh giá thấp độ cẩn thận của người bán, nhất là ngành cần chính xác như kế toán/tài chính.",fixHow:"Sửa theo gợi ý và đọc lại toàn bài một lượt trước khi đăng.",exception:"Tên riêng/thương hiệu viết khác chuẩn thì giữ nguyên."},
+ "Trình bày":{impact:"Trình bày khó đọc khiến khách bỏ bài giữa chừng, đặc biệt trên điện thoại và với tệp lớn tuổi.",fixHow:"Tách câu dài, bỏ lặp từ, chỉ viết hoa tiêu đề/điểm nhấn thật sự cần thiết.",exception:"Tiêu đề hoặc dòng hook viết hoa để nhấn mạnh là chấp nhận được; bot không bắt lỗi các dòng tiêu đề ngắn."},
+ "Spam":{impact:"Nhiều hashtag/link trông giống spam, loãng chủ đề và có thể bị giảm phân phối.",fixHow:"Giữ tối đa 5 hashtag đúng chủ đề và 1–2 link quan trọng nhất.",exception:"Bài website dài có nhiều liên kết nội bộ có chủ đích thì khác bài social."},
+ "Nhồi từ khóa website":{impact:"Nhồi từ khóa làm bài khó đọc và bị Google đánh giá chất lượng thấp.",fixHow:"Viết tự nhiên cho người đọc, dùng từ đồng nghĩa và trả lời thẳng ý định tìm kiếm.",exception:"Thuật ngữ chuyên ngành buộc phải lặp thì giữ, nhưng vẫn cần câu văn tự nhiên."}
+};
+function explainError(e){
+ var x=ERROR_EXPLAIN[e.group]||{impact:"Làm giảm độ tin cậy và khả năng phân phối của bài.",fixHow:"Sửa theo gợi ý thay thế hoặc viết lại rõ ràng, tuân thủ hơn.",exception:"Nếu đây là chủ đích thương hiệu rõ ràng, anh có thể bấm bỏ qua."};
+ e.impact=x.impact;e.fixHow=x.fixHow;e.exception=x.exception;return e;
+}
 function scanErrors(text,platform,ignored){
  ignored=ignored||{};
  var found=[];
@@ -280,9 +312,18 @@ function scanErrors(text,platform,ignored){
  /* repeated words */
  var repRe=/([\p{L}]{2,})\s+\1(?![\p{L}])/giu,rm;
  while((rm=repRe.exec(text))!==null){found.push({ruleId:"repeated",group:"Trình bày",risk:"Thấp",start:rm.index,end:rm.index+rm[0].length,text:rm[0],reason:"Lặp từ liên tiếp, đọc vấp và trông thiếu biên tập.",replacement:rm[1],safe:true,platform:platform||"mọi nền tảng"});}
- /* all-caps shouting: 3+ consecutive uppercase words */
- var capRe=/(?<![\p{L}])(?:[\p{Lu}]{3,}\s+){2,}[\p{Lu}]{3,}(?![\p{L}])/gu,cm;
- while((cm=capRe.exec(text))!==null){found.push({ruleId:"allcaps",group:"Trình bày",risk:"Thấp",start:cm.index,end:cm.index+cm[0].length,text:cm[0],reason:"Viết hoa toàn bộ nhiều từ liên tiếp trông như đang quát, giảm thiện cảm và khả năng đọc.",replacement:cm[0].toLowerCase().replace(/^./,function(c){return c.toUpperCase();}),safe:true,platform:platform||"mọi nền tảng"});}
+ /* all-caps: title/hook lines in caps are intentional emphasis, NOT an error.
+    Only flag long caps runs inside a mixed-case body paragraph (shouting). */
+ var capRe=/(?<![\p{L}])(?:[\p{Lu}]{2,}[ \t]+){4,}[\p{Lu}]{2,}(?![\p{L}])/gu,cm;
+ while((cm=capRe.exec(text))!==null){
+   var lineStart=text.lastIndexOf("\n",cm.index)+1;
+   var lineEnd=text.indexOf("\n",cm.index);if(lineEnd<0)lineEnd=text.length;
+   var line=text.slice(lineStart,lineEnd);
+   var letters=line.match(/\p{L}/gu)||[],uppers=line.match(/\p{Lu}/gu)||[];
+   var isTitleLine=letters.length>0&&(uppers.length/letters.length)>0.7&&wordsOf(line).length<=14;
+   if(isTitleLine)continue;
+   found.push({ruleId:"allcaps",group:"Trình bày",risk:"Thấp",start:cm.index,end:cm.index+cm[0].length,text:cm[0],reason:"Đoạn thân bài viết hoa toàn bộ nhiều từ liên tiếp: khách đọc như đang bị quát, khó đọc trên điện thoại và trông giống bài spam bán hàng. Lưu ý: tiêu đề/dòng hook viết hoa để nhấn mạnh thì không phải lỗi, bot chỉ bắt đoạn thân bài.",replacement:cm[0].toLowerCase().replace(/^./,function(c){return c.toUpperCase();}),safe:false,platform:platform||"mọi nền tảng"});
+ }
  /* overlong sentences >45 words */
  var offset=0;
  text.split(/([.!?…\n]+)/).forEach(function(part){
@@ -314,7 +355,7 @@ function scanErrors(text,platform,ignored){
  found.sort(function(a,b){return a.start-b.start||(b.end-b.start)-(a.end-a.start);});
  var kept=[],lastEnd=-1;
  found.forEach(function(e){if(e.start>=lastEnd){kept.push(e);lastEnd=e.end;}});
- kept.forEach(function(e,i){e.id="err"+i;});
+ kept.forEach(function(e,i){e.id="err"+i;explainError(e);});
  return kept;
 }
 
@@ -368,6 +409,111 @@ function formulaScores(text){
  var story=(sig(t,RE.story)>=2?2:sig(t,RE.story))+(/(nhưng|sau đó|cuối cùng|bước ngoặt)/.test(t)?1:0)+(/(bài học|kinh nghiệm|rút ra)/.test(t)?1:0);
  return {PAS:pas/3,AIDA:aida/4,HSSBC:hssbc/5,Storytelling:story/4};
 }
+
+/* ---------- Purpose / audience / meaning inference ---------- */
+var OCCUPATIONS=[
+ [/kế toán|kê khai|báo cáo tài chính|hóa đơn|thuế suất/,"kế toán / người làm tài chính"],
+ [/chủ doanh nghiệp|doanh nghiệp nhỏ|chủ hộ kinh doanh|hộ kinh doanh/,"chủ doanh nghiệp / hộ kinh doanh"],
+ [/chủ quán|nhà hàng|quán ăn|f&b/,"chủ quán / F&B"],
+ [/bán hàng online|shop online|livestream bán|chốt đơn/,"người bán hàng online"],
+ [/marketer|marketing|quảng cáo|chạy ads/,"người làm marketing"],
+ [/mẹ bỉm|phụ huynh|con nhỏ|học sinh/,"phụ huynh"],
+ [/dân văn phòng|người đi làm|nhân viên/,"người đi làm văn phòng"],
+ [/bất động sản|môi giới/,"người làm bất động sản"],
+ [/spa|thẩm mỹ|mỹ phẩm|skincare/,"khách ngành làm đẹp"],
+ [/giáo viên|học viên|khóa học|đào tạo/,"người học / học viên"]
+];
+function inferPurpose(text,ctx,c,mainType,age,hook){
+ var t=text.toLowerCase();
+ var signals={
+  "Thu lead / đăng ký":sig(t,/(để lại số|đăng ký|nhận demo|nhận tư vấn|điền form|inbox|nhắn tin|liên hệ ngay|zalo)/g),
+  "Bán hàng trực tiếp":sig(t,/(mua ngay|đặt hàng|chốt đơn|giá chỉ|giảm giá|ưu đãi|thanh toán|giỏ hàng)/g),
+  "Giáo dục / chia sẻ kiến thức":sig(t,/(cách |hướng dẫn|sai lầm|lưu ý|kiểm tra|kiến thức|bài học|kinh nghiệm|quy trình)/g),
+  "Xây niềm tin thương hiệu":sig(t,/(câu chuyện|đội ngũ|khách hàng của chúng tôi|cam kết phục vụ|đồng hành|năm kinh nghiệm)/g),
+  "Tăng tương tác cộng đồng":sig(t,/(nghĩ sao|bình luận|chia sẻ trải nghiệm|đã từng|theo anh|theo bạn)/g),
+  "Kéo traffic về website":sig(t,/(đọc thêm|bài viết chi tiết|truy cập|link bên dưới|website)/g)
+ };
+ var ranked=Object.keys(signals).sort(function(a,b){return signals[b]-signals[a];});
+ var goal=ctx.goal||(signals[ranked[0]]>0?ranked[0]:(mainType==="Chuyển đổi"?"Thu lead / đăng ký":mainType==="Tương tác"?"Tăng tương tác cộng đồng":"Xây niềm tin thương hiệu"));
+ var secondary=signals[ranked[1]]>0&&ranked[1]!==goal?ranked[1]:"";
+ var occ="";
+ for(var i=0;i<OCCUPATIONS.length;i++){if(OCCUPATIONS[i][0].test(t)){occ=OCCUPATIONS[i][1];break;}}
+ var audience=ctx.audience||(occ?occ+", nhóm tuổi phù hợp khoảng "+age:"chưa gọi tên tệp khách cụ thể (bot chỉ đoán nhóm tuổi "+age+" từ giọng văn)");
+ var funnel=ctx.funnel||((c.price>0&&c.cta>0)?"Khách nóng (đã thấy giá và được kêu gọi hành động)":(c.proof>0||c.offer>0||/demo|dùng thử|so sánh/.test(t))?"Khách ấm (đang cân nhắc, cần bằng chứng)":"Khách lạnh (mới biết vấn đề, chưa nên ép mua)");
+ var coreMessage=hook.replace(/\*\*/g,"").trim()||"(chưa có dòng mở đầu rõ ràng)";
+ var desiredAction=c.cta>0?"khách thực hiện hành động ở CTA cuối bài":"chưa rõ khách phải làm gì sau khi đọc";
+ var meaning="Bài đang nói với "+audience+" rằng: “"+coreMessage+"” Mục đích chính bot nhận diện là "+goal.toLowerCase()+(secondary?", kèm mục đích phụ "+secondary.toLowerCase():"")+", ở giai đoạn "+funnel.toLowerCase()+".";
+ return {goal:goal,secondary:secondary,goalSignals:signals,audience:audience,occupation:occ,funnel:funnel,coreMessage:coreMessage,desiredAction:desiredAction,meaning:meaning};
+}
+function strictAudit(text,ctx,c,purpose,errors,hook){
+ var t=text.toLowerCase();
+ var items=[];
+ function add(name,status,evidence,why,fix){items.push({name:name,status:status,evidence:evidence,why:why,fix:fix});}
+ var goalVals=Object.keys(purpose.goalSignals).map(function(k){return purpose.goalSignals[k];}).sort(function(a,b){return b-a;});
+ add("1. Một mục tiêu duy nhất, rõ ràng",
+   goalVals[0]===0?"fail":(goalVals[1]>=goalVals[0]?"warn":"pass"),
+   goalVals[0]===0?"Không thấy tín hiệu mục tiêu nào (không CTA, không câu hỏi, không giá trị kiến thức rõ).":"Mục tiêu chính: "+purpose.goal+(purpose.secondary?"; mục đích phụ: "+purpose.secondary:"")+".",
+   "Content ôm nhiều mục đích cùng lúc sẽ không đạt mục đích nào: khách không biết đọc xong phải nhớ gì hay làm gì.",
+   "Chọn một mục đích chính cho bài này; mục đích còn lại để bài khác trong lịch content.");
+ add("2. Gọi tên đúng tệp khách",
+   (ctx.audience||purpose.occupation)?"pass":"fail",
+   (ctx.audience||purpose.occupation)?"Tệp khách: "+purpose.audience+".":"Bài không gọi tên nhóm khách nào; ai đọc cũng thấy 'không phải nói mình'.",
+   "Insight chỉ đúng khi biết nói với ai: cùng một sản phẩm, kế toán 40 tuổi và chủ quán 28 tuổi đau ở hai chỗ khác nhau.",
+   "Mở đầu hoặc đoạn đầu gọi đúng tệp: nghề/vai trò + tình huống của họ, ví dụ 'kế toán cuối năm đang rà soát chứng từ...'.");
+ var specificPain=c.pain>0&&(c.numbers>0||/(mỗi ngày|mỗi kỳ|hàng giờ|cuối năm|cuối tháng|khi |lúc )/.test(t));
+ add("3. Painpoint đúng tệp và cụ thể",
+   specificPain?"pass":(c.pain>0?"warn":"fail"),
+   c.pain>0?"Có "+c.pain+" tín hiệu nỗi đau"+(specificPain?", kèm tình huống/con số cụ thể.":", nhưng còn chung chung, chưa đo được."):"Không thấy nỗi đau/nhu cầu cụ thể nào của khách.",
+   "Khách chỉ dừng lại khi thấy đúng việc đang làm họ mất thời gian, tiền hoặc giấc ngủ; painpoint chung chung thì lướt qua.",
+   "Nêu một nỗi đau đo được: mất bao lâu, tốn bao nhiêu, rủi ro gì, xảy ra vào lúc nào trong công việc của tệp khách.");
+ var hookWordsSet=wordsOf(hook.toLowerCase()).filter(function(w){return w.length>=4;});
+ var body=t.slice(hook.length);
+ var overlap=hookWordsSet.filter(function(w){return body.indexOf(w)>=0;}).length;
+ add("4. Lời hứa ở hook được trả trong thân bài",
+   ((c.benefit>0&&c.proof>0)||(hookWordsSet.length&&overlap/Math.max(1,hookWordsSet.length)>=0.25&&c.benefit>0))?"pass":(c.benefit>0?"warn":"fail"),
+   "Hook: “"+hook.slice(0,120)+"” Thân bài "+(c.benefit>0?"có nêu lợi ích/giải pháp":"chưa nêu lợi ích/giải pháp rõ")+(c.proof>0?" và có bằng chứng.":", chưa có bằng chứng."),
+   "Hook hay mà thân bài không trả đúng lời hứa là clickbait: khách thoát nhanh và mất niềm tin vào các bài sau.",
+   "Mỗi ý hook hứa phải có một đoạn trong bài chứng minh bằng cách làm, ví dụ thật hoặc bằng chứng.");
+ add("5. Một thông điệp cốt lõi, không lan man",
+   c.generic>=2?"fail":(c.generic===1?"warn":"pass"),
+   c.generic>0?"Có "+c.generic+" cụm chung chung kiểu 'chất lượng cao, giá hợp lý' — thay thương hiệu nào vào cũng đúng.":"Không thấy ngôn ngữ chung chung đáng kể.",
+   "Khách chỉ nhớ được một ý sau một bài; nhiều tính từ chung chung nghĩa là không ý nào đọng lại.",
+   "Giữ một thông điệp chính, cắt tính từ chung chung, thay bằng chi tiết chỉ đúng với sản phẩm/tệp khách này.");
+ add("6. Có lý do để tin",
+   c.proof>=2?"pass":(c.proof===1?"warn":"fail"),
+   c.proof>0?"Có "+c.proof+" tín hiệu bằng chứng (demo/case/số liệu/điều kiện).":"Không có demo, case, số liệu có nguồn hay điều kiện bảo hành nào.",
+   "Với tệp 35–65 tuổi, lời hứa không bằng chứng bị xếp vào quảng cáo nói quá; đây là cửa quyết định khách có inbox hay không.",
+   "Thêm một bằng chứng kiểm chứng được: demo trên việc thật của khách, case có tên/ngành, số liệu kèm nguồn. Không bịa số.");
+ var diff=/(thay vì|khác với|không cần|tự động|chỉ trong|trong \d+ (phút|ngày|giờ)|một chạm|điểm khác biệt)/.test(t);
+ add("7. Khác biệt so với cách cũ/đối thủ",
+   diff?"pass":"warn",
+   diff?"Bài có nêu cách làm khác cách cũ hoặc điểm khác biệt.":"Chưa nói rõ khác gì cách khách đang làm hiện tại hoặc lựa chọn khác trên thị trường.",
+   "Nếu không khác gì cách cũ, khách không có lý do đổi thói quen dù bài viết hay.",
+   "Nói thẳng: trước đây phải làm X, cách này bỏ được bước nào, nhanh/chắc hơn ở đâu.");
+ var needOffer=/Thu lead|Bán hàng/.test(purpose.goal);
+ add("8. Offer rõ ràng theo mục đích",
+   !needOffer?"pass":((c.price>0||c.offer>0||ctx.offer)?"pass":"fail"),
+   needOffer?((c.price>0||c.offer>0)?"Bài có giá/offer để khách tự cân nhắc.":"Mục đích là "+purpose.goal.toLowerCase()+" nhưng bài không nêu giá, gói gồm gì hay khách nhận được gì."):"Mục đích không phải bán/thu lead nên không bắt buộc nêu offer.",
+   "Khách nóng cần biết nhận được gì, giá bao nhiêu, điều kiện gì trước khi inbox; thiếu offer thì inbox toàn khách hỏi giá rồi im lặng.",
+   "Nêu gói gồm gì, giá hoặc khoảng giá, quà tặng/điều kiện ưu đãi thật; nếu chưa muốn công khai giá, nói rõ khách nhận gì khi để lại thông tin.");
+ var ctaMatch=c.cta>0&&c.ctaDest>0;
+ add("9. CTA khớp mục đích, ma sát thấp",
+   ctaMatch?"pass":(c.cta>0?"warn":"fail"),
+   c.cta===0?"Bài không có lời kêu gọi hành động nào.":"Có CTA"+(c.ctaDest>0?" và rõ nơi dẫn tới (inbox/Zalo/link/bình luận).":", nhưng chưa rõ khách bấm vào đâu, nhắn cho ai, nhận được gì."),
+   "CTA là cầu nối giữa mục đích và kết quả; CTA mơ hồ hoặc không khớp giai đoạn phễu (khách lạnh bị ép mua) đều làm rơi khách.",
+   "Một CTA duy nhất khớp mục đích: khách lạnh mời xem/lưu/bình luận, khách ấm mời demo/tư vấn, khách nóng mời đăng ký/mua với bước tiếp theo rõ ràng.");
+ var needObjection=/Thu lead|Bán hàng/.test(purpose.goal);
+ add("10. Xử lý phản đối và rủi ro của khách",
+   !needObjection?(c.benefit>0?"pass":"warn"):(c.objection>0?"pass":"warn"),
+   c.objection>0?"Bài có xử lý băn khoăn (dùng thử/không bắt buộc/hướng dẫn/bảo hành).":"Chưa trả lời băn khoăn lớn nhất của tệp khách trước khi hành động.",
+   "Khách không hành động thường không phải vì chưa thích, mà vì còn một nỗi lo chưa được gỡ: sợ không hợp, sợ mất tiền, sợ không biết dùng.",
+   "Thêm một câu gỡ rủi ro thật: xem demo trước, không bắt buộc mua, hướng dẫn từng bước, điều kiện bảo hành/hoàn tiền rõ ràng.");
+ var fails=items.filter(function(x){return x.status==="fail";}).length;
+ var warns=items.filter(function(x){return x.status==="warn";}).length;
+ var score=(items.length-fails-warns*0.5)/items.length;
+ return {items:items,fails:fails,warns:warns,score:score};
+}
+
 function analyzeContent(rawText,ctx,overrides,ignored){
  ctx=ctx||{};overrides=overrides||{};
  var text=(rawText||"").trim();
@@ -403,11 +549,13 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var formula=overrides.formula||ctx.formula||Object.keys(fs).sort(function(a,b){return fs[b]-fs[a];})[0];
  if(formula==="Không theo công thức")formula="AIDA";
  var formulaCover=fs[formula]||0.4;
+ var purpose=inferPurpose(full,ctx,c,mainType,age,hook);
+ var strict=strictAudit(full,ctx,c,purpose,errors,hook);
  /* criterion fractions */
  var errByGroup={};errors.forEach(function(e){errByGroup[e.group]=(errByGroup[e.group]||0)+1;});
  var severe=errors.filter(function(e){return e.risk==="Cao";}).length;
  var clarity=clamp01(Math.max.apply(null,Object.keys(ratios).map(function(k){return ratios[k];}))*1.5);
- var fGoal=clamp01(0.35+clarity*0.45+(c.cta>0||c.questions>0?0.2:0)-fillerSigns*0.07);
+ var fGoal=clamp01(0.15+clarity*0.3+strict.score*0.45+(c.cta>0||c.questions>0?0.1:0)-fillerSigns*0.07);
  var fInsight=clamp01(c.pain*0.22+c.audience*0.25+(c.numbers>0?0.15:0)+(ctx.industry?0.1:0));
  var hookScore=0.25;
  if(hookWords>=5&&hookWords<=20)hookScore+=0.3; else if(hookWords>2)hookScore+=0.12;
@@ -444,6 +592,8 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  if(fInsight<0.35){total=Math.min(total,59);caps.push("Không có insight/painpoint cụ thể: trần 59 điểm.");}
  var exaggerated=errors.some(function(e){return ["Cam kết tuyệt đối","Sức khỏe / ngoại hình","Tài chính / thu nhập"].indexOf(e.group)>=0;});
  if(exaggerated){total=Math.min(total,49);caps.push("Có cam kết quá đà/gây hiểu lầm: trần 49 điểm, gắn cờ đỏ.");}
+ if(strict.fails>=4){total=Math.min(total,64);caps.push("Trượt "+strict.fails+"/10 cửa kiểm tra mục đích–tệp khách: trần 64 điểm.");}
+ else if(strict.fails===3){total=Math.min(total,74);caps.push("Trượt 3/10 cửa kiểm tra mục đích–tệp khách: trần 74 điểm, chưa đủ test quảng cáo.");}
  if(fillerSigns>=3&&total<50&&mainType!=="Viết cho có"){/* keep type, grade will show */}
  var grade=total>=90?"Xuất sắc":total>=85?"Rất tốt":total>=80?"Tốt":total>=70?"Khá":total>=60?"Trung bình":total>=50?"Yếu":"Viết cho có / không nên đăng";
  var verdict=total>=85?"Đủ điều kiện test quảng cáo":total>=70?"Đăng được, sửa nhẹ sẽ tốt hơn":total>=60?"Sửa hook/insight/CTA trước khi đăng":total>=50?"Yếu, nên viết lại":"Không nên đăng, viết lại từ insight";
@@ -466,6 +616,9 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  if((platform==="Website/Blog"||platform==="Landing page")&&w<150)issues.push({level:"amber",lens:"7. SEO / AI SEO",title:"Bài website còn mỏng",quote:hook,fix:"Bổ sung cấu trúc H2/H3, đoạn mở trả lời thẳng ý định tìm kiếm, ví dụ/số liệu có nguồn và liên kết nội bộ."});
  if(errors.length)issues.push({level:"red",lens:"2. Copy chief — Zero Risk",title:"Có "+errors.length+" từ/cụm bị bôi đỏ",quote:errors.slice(0,3).map(function(e){return e.text;}).join(" · "),fix:"Bấm từng chỗ bôi đỏ để xem lý do và thay bằng cách diễn đạt tuân thủ hơn, rồi chấm lại."});
  if(!issues.length)issues.push({level:"green",lens:"10. Hội đồng chuyên gia",title:"Không thấy vấn đề lớn",quote:hook,fix:"Có thể đăng; nếu chạy quảng cáo, test một biến duy nhất là hook để tìm bản tốt hơn."});
+ strict.items.filter(function(x){return x.status==="fail";}).forEach(function(x){
+   issues.push({level:"red",lens:"Chấm khắt khe theo mục đích",title:x.name.replace(/^\d+\. /,""),quote:x.evidence,why:x.why,fix:x.fix});
+ });
  issues.sort(function(a,b){var o={red:0,amber:1,green:2};return o[a.level]-o[b.level];});
  /* lenses auto-select */
  var lenses=[1,2,3,4,9,10];
@@ -501,11 +654,11 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var confidence=(ctx.platform||ctx.industry||ctx.product)?"Trung bình–cao (đã có ngữ cảnh bổ sung)":"Trung bình (chấm từ content anh dán; thêm ngữ cảnh sẽ chính xác hơn)";
  return {text:text,platform:platform,age:age,mainType:mainType,weightType:weightType,ratios:ratios,formula:formula,formulaCover:formulaCover,
    hook:hook,counts:c,words:w,fillerSigns:fillerSigns,fillerReasons:fillerReasons,criteria:criteria,total:total,grade:grade,verdict:verdict,caps:caps,
-   errors:errors,strengths:strengths,issues:issues,lenses:lenses,hooks:hooks,ctas:ctas,rewrite:rewrite,metric:metric,abTest:abTest,confidence:confidence};
+   errors:errors,purpose:purpose,strict:strict,strengths:strengths,issues:issues,lenses:lenses,hooks:hooks,ctas:ctas,rewrite:rewrite,metric:metric,abTest:abTest,confidence:confidence};
 }
 var SAMPLE_GOOD="Chủ doanh nghiệp đang mất 2 tiếng mỗi ngày chỉ để trả lời inbox hỏi giá?\n\nTheo khảo sát nội bộ với 120 chủ hộ kinh doanh online, phần lớn khách rời đi khi chờ phản hồi quá 15 phút. Metal.AI hỗ trợ soạn sẵn câu trả lời theo đúng bảng giá của anh/chị, nhân viên chỉ cần kiểm tra và bấm gửi.\n\nGói Skills hiện là 399.000đ, có file hướng dẫn chi tiết và bảo hành kỹ thuật trọn đời. Anh/chị có thể xem demo trên chính sản phẩm của mình trước khi quyết định, không bắt buộc mua.\n\nNhắn tin cho fanpage để nhận demo miễn phí và được tư vấn đúng ngành của anh/chị.";
 var SAMPLE_BAD="Hôm nay là một ngày đẹp trời, shop xin giới thiệu sản phẩm chất lượng cao, giá cả hợp lý, phục vụ tận tâm.\n\nSản phẩm đa dạng mẫu mã, uy tín hàng đầu, hân hạnh phục vụ quý khách.\n\nQuý khách quan tâm liên hệ để biết thêm chi tiết nhé.";
-if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
+if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
 
 /* ---------- UI ---------- */
 if(typeof document!=="undefined"){
@@ -513,7 +666,7 @@ var $=function(id){return document.getElementById(id);};
 var state={result:null,ignored:{},activeErr:null,overrides:{}};
 var TYPE_COLORS={"Truyền thông":"#0e6fd8","Tương tác":"#0aa6a6","Chuyển đổi":"#067647","Viết cho có":"#d92d20"};
 function toast(msg){var t=$("toast");t.textContent=msg;t.classList.remove("hidden");setTimeout(function(){t.classList.add("hidden");},2200);}
-function readCtx(){return{platform:$("ctxPlatform").value,format:$("ctxFormat").value,industry:$("ctxIndustry").value.trim(),product:$("ctxProduct").value.trim(),offer:$("ctxOffer").value.trim(),age:$("ctxAge").value,funnel:$("ctxFunnel").value,formula:$("ctxFormula").value,visual:$("ctxVisual").value,transcript:$("ctxTranscript").value};}
+function readCtx(){return{goal:$("ctxGoal").value,audience:$("ctxAudience").value.trim(),platform:$("ctxPlatform").value,format:$("ctxFormat").value,industry:$("ctxIndustry").value.trim(),product:$("ctxProduct").value.trim(),offer:$("ctxOffer").value.trim(),age:$("ctxAge").value,funnel:$("ctxFunnel").value,formula:$("ctxFormula").value,visual:$("ctxVisual").value,transcript:$("ctxTranscript").value};}
 function copyText(txt,msg){
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){toast(msg);},function(){fallbackCopy(txt,msg);});}
  else fallbackCopy(txt,msg);
@@ -557,7 +710,11 @@ function renderErrors(r){
  var byGroup={};r.errors.forEach(function(e){byGroup[e.group]=(byGroup[e.group]||0)+1;});
  $("errSummary").textContent=r.errors.length?("Bot phát hiện "+r.errors.length+" lỗi bôi đỏ: "+Object.keys(byGroup).map(function(k){return k+" ("+byGroup[k]+")";}).join(" · ")+". Bấm vào chỗ bôi đỏ để xem lý do và thay thế. Đây là cảnh báo khả năng bị hạn chế, không khẳng định chắc chắn bị khóa/gỡ."):"Không phát hiện từ ngữ bị bôi đỏ trong content này.";
  $("errList").innerHTML=r.errors.map(function(e){
-   return '<div class="erritem'+(state.activeErr===e.id?" active":"")+'" data-erritem="'+e.id+'"><span class="tag red">'+esc(e.group)+'</span><span class="tag amber">Rủi ro '+esc(e.risk)+'</span><b>“'+esc(e.text)+'”</b> → '+(e.replacement?"“"+esc(e.replacement)+"”":"<i>cần anh sửa tay</i>")+'</div>';
+   return '<div class="erritem'+(state.activeErr===e.id?" active":"")+'" data-erritem="'+e.id+'"><span class="tag red">'+esc(e.group)+'</span><span class="tag amber">Rủi ro '+esc(e.risk)+'</span><b>“'+esc(e.text)+'”</b> → '+(e.replacement?"“"+esc(e.replacement)+"”":"<i>cần anh sửa tay</i>")+
+   '<div style="margin-top:6px"><b>Vì sao bị coi là lỗi:</b> '+esc(e.reason)+'</div>'+
+   '<div><b>Ảnh hưởng:</b> '+esc(e.impact||"")+'</div>'+
+   '<div><b>Cách sửa:</b> '+esc(e.fixHow||"")+'</div>'+
+   '<div><b>Khi nào được giữ:</b> '+esc(e.exception||"")+'</div></div>';
  }).join("");
  Array.prototype.forEach.call(document.querySelectorAll("[data-err],[data-erritem]"),function(el){
    el.addEventListener("click",function(){
@@ -572,7 +729,7 @@ function showErrDetail(id){
  var r=state.result,e=r.errors.filter(function(x){return x.id===id;})[0];
  if(!e){$("errDetail").innerHTML="";return;}
  $("errDetail").innerHTML='<div class="errdetail"><span class="tag red">'+esc(e.group)+'</span><span class="tag amber">Rủi ro '+esc(e.risk)+'</span><span class="tag">Nền tảng: '+esc(e.platform)+'</span>'+
-  '<p class="kv"><b>Đoạn bị bôi đỏ:</b> “'+esc(e.text)+'”</p><p class="kv"><b>Lý do:</b> '+esc(e.reason)+'</p>'+
+  '<p class="kv"><b>Đoạn bị bôi đỏ:</b> “'+esc(e.text)+'”</p><p class="kv"><b>Vì sao bị coi là lỗi:</b> '+esc(e.reason)+'</p><p class="kv"><b>Ảnh hưởng:</b> '+esc(e.impact||"")+'</p><p class="kv"><b>Cách sửa:</b> '+esc(e.fixHow||"")+'</p><p class="kv"><b>Khi nào được giữ:</b> '+esc(e.exception||"")+'</p>'+
   (e.replacement!==e.text?'<div class="rep"><b>Thay thế tuân thủ hơn:</b> '+(e.replacement?"“"+esc(e.replacement)+"”":"<i>xóa cụm này</i>")+'</div>':'<div class="rep">Lỗi này cần anh sửa tay theo ngữ cảnh, bot không tự thay.</div>')+
   '<div class="row">'+(e.replacement!==e.text?'<button class="small primary" id="btnReplaceOne" type="button">Thay thế ngay</button>':"")+'<button class="small" id="btnIgnoreOne" type="button">Không phải lỗi, bỏ qua</button></div></div>';
  var br=$("btnReplaceOne");
@@ -601,6 +758,23 @@ function render(r){
   '<p class="kv"><b>Hook:</b> '+esc(r.hook||"(chưa có)")+'</p>'+
   '<p class="kv"><b>Painpoint:</b> '+(r.counts.pain?"có "+r.counts.pain+" tín hiệu":"chưa rõ")+' · <b>Bằng chứng:</b> '+(r.counts.proof?"có "+r.counts.proof+" tín hiệu":"chưa có")+' · <b>CTA:</b> '+(r.counts.cta?"có "+r.counts.cta+" tín hiệu":"chưa có")+'</p>'+
   '<p class="kv"><b>Độ dài:</b> '+r.words+' từ · <b>Độ phủ công thức '+esc(r.formula)+':</b> '+Math.round(r.formulaCover*100)+'%'+(r.fillerReasons.length?' · <b>Dấu hiệu viết cho có:</b> '+esc(r.fillerReasons.join("; ")):"")+'</p>';
+ $("purposeBox").innerHTML=
+  '<p class="kv"><b>Mục đích chính:</b> '+esc(r.purpose.goal)+(r.purpose.secondary?' · <b>Mục đích phụ:</b> '+esc(r.purpose.secondary):"")+'</p>'+
+  '<p class="kv"><b>Tệp khách bot nhận diện:</b> '+esc(r.purpose.audience)+'</p>'+
+  '<p class="kv"><b>Giai đoạn phễu:</b> '+esc(r.purpose.funnel)+'</p>'+
+  '<p class="kv"><b>Thông điệp cốt lõi:</b> “'+esc(r.purpose.coreMessage)+'”</p>'+
+  '<p class="kv"><b>Ý nghĩa tổng thể:</b> '+esc(r.purpose.meaning)+'</p>'+
+  '<p class="kv"><b>Hành động mong muốn sau khi đọc:</b> '+esc(r.purpose.desiredAction)+'.</p>'+
+  '<p class="hint">Nếu bot hiểu sai mục đích hoặc tệp khách, anh điền hai ô “Mục đích content” và “Tệp khách hàng” trong phần ngữ cảnh tùy chọn rồi chấm lại — điểm sẽ khắt khe theo đúng mục đích đó.</p>';
+ $("strictBox").innerHTML=
+  '<p class="kv"><b>Kết quả 10 cửa:</b> đạt '+(10-r.strict.fails-r.strict.warns)+', cần cải thiện '+r.strict.warns+', trượt '+r.strict.fails+'. Trượt từ 3 cửa bị áp trần điểm.</p>'+
+  r.strict.items.map(function(x){
+    var tag=x.status==="pass"?'<span class="tag green">Đạt</span>':x.status==="warn"?'<span class="tag amber">Cần cải thiện</span>':'<span class="tag red">Trượt</span>';
+    return '<div class="issue '+(x.status==="pass"?"green":x.status==="warn"?"amber":"red")+'">'+tag+'<b class="t">'+esc(x.name)+'</b>'+
+     '<div><b>Bằng chứng trong bài:</b> '+esc(x.evidence)+'</div>'+
+     '<div><b>Vì sao quan trọng:</b> '+esc(x.why)+'</div>'+
+     (x.status!=="pass"?'<div><b>Cách sửa:</b> '+esc(x.fix)+'</div>':"")+'</div>';
+  }).join("");
  $("criteriaBars").innerHTML=r.criteria.map(function(cr){
    var p=Math.round(cr.fraction*100);
    return '<div class="bar'+(p<50?" low":"")+'"><div class="lab"><span>'+esc(cr.name)+'</span><b>'+cr.points+"/"+cr.weight+'</b></div><div class="track"><div class="fill" style="width:'+p+'%"></div></div></div>';
@@ -608,7 +782,7 @@ function render(r){
  renderErrors(r);$("errDetail").innerHTML="";
  $("issues").innerHTML=
   r.strengths.map(function(s){return '<div class="issue green"><span class="tag green">Điểm mạnh</span>'+esc(s)+"</div>";}).join("")+
-  r.issues.map(function(x){return '<div class="issue '+x.level+'"><span class="tag '+x.level+'">'+(x.level==="red"?"Cần sửa ngay":x.level==="amber"?"Nên sửa":"Tốt")+'</span><span class="tag">'+esc(x.lens)+'</span><b class="t">'+esc(x.title)+'</b><blockquote>'+esc(x.quote)+'</blockquote><div>'+esc(x.fix)+"</div></div>";}).join("");
+  r.issues.map(function(x){return '<div class="issue '+x.level+'"><span class="tag '+x.level+'">'+(x.level==="red"?"Cần sửa ngay":x.level==="amber"?"Nên sửa":"Tốt")+'</span><span class="tag">'+esc(x.lens)+'</span><b class="t">'+esc(x.title)+'</b><blockquote>'+esc(x.quote)+'</blockquote>'+(x.why?'<div><b>Vì sao quan trọng:</b> '+esc(x.why)+'</div>':'')+'<div><b>Cách sửa:</b> '+esc(x.fix)+"</div></div>";}).join("");
  var roles=[
   ["Chiến lược thương hiệu",r.counts.brand?"Content có dấu ấn thương hiệu/đội ngũ, khách nhớ được ai đang nói.":"Chưa rõ ai đang nói; bổ sung tên thương hiệu hoặc giọng riêng để khách nhớ."],
   ["Copy chief",r.errors.length?"Còn "+r.errors.length+" chỗ bôi đỏ cần biên tập lại theo 7 lượt: rõ, đúng giọng, lợi ích, chứng minh, cụ thể, cảm xúc, giảm rủi ro.":"Câu chữ tương đối sạch, ít dấu hiệu văn sáo rỗng."],
@@ -647,7 +821,7 @@ $("btnApplyAll").addEventListener("click",function(){
 $("btnCopyRewrite").addEventListener("click",function(){if(state.result)copyText(state.result.rewrite,"Đã sao chép bản viết lại.");});
 $("btnCopyResult").addEventListener("click",function(){
  if(!state.result)return;var r=state.result;
- copyText("Điểm: "+r.total+"/100 ("+r.grade+")\nDạng: "+r.mainType+"\nKết luận: "+r.verdict+"\nVấn đề: "+r.issues.map(function(x){return x.title;}).join("; ")+"\nLỗi bôi đỏ: "+r.errors.length,"Đã sao chép kết quả chấm.");
+ copyText("Điểm: "+r.total+"/100 ("+r.grade+")\nMục đích: "+r.purpose.goal+"\nTệp khách: "+r.purpose.audience+"\n10 cửa mục đích: trượt "+r.strict.fails+", cần cải thiện "+r.strict.warns+"\nDạng: "+r.mainType+"\nKết luận: "+r.verdict+"\nVấn đề: "+r.issues.map(function(x){return x.title;}).join("; ")+"\nLỗi bôi đỏ: "+r.errors.length,"Đã sao chép kết quả chấm.");
 });
 $("btnUseRewrite").addEventListener("click",function(){if(state.result){$("content").value=state.result.rewrite;state.ignored={};score(true);}});
 $("btnClearHistory").addEventListener("click",function(){localStorage.removeItem("chamContentHistory");renderHistory();toast("Đã xóa lịch sử.");});
