@@ -107,6 +107,13 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
 .frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
 .frames figure{margin:0}.frames img{width:100%;border-radius:8px;display:block}.frames figcaption{font-size:11px;color:#5b6b7f;text-align:center;margin-top:3px}
 input[type=file]{width:100%}
+
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.tabbtn{padding:16px;border-radius:16px;border:2px solid #d7e3f2;background:#fff;text-align:left;cursor:pointer}
+.tabbtn b{display:block;font-size:18px;color:var(--navy)}
+.tabbtn span{display:block;color:#5b6b7f;margin-top:4px;line-height:1.45}
+.tabbtn.active{border-color:var(--blue);background:#eef6ff;box-shadow:0 8px 24px rgba(14,111,216,.14)}
+@media(max-width:640px){.tabs{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -117,9 +124,14 @@ input[type=file]{width:100%}
   <div class="badges"><span>Thang 100 điểm</span><span>Đăng từ 70 điểm</span><span>Test quảng cáo từ 85 điểm</span><span>Mọi ngành · Mọi nền tảng + website</span><span>Tệp 25–65 tuổi</span></div>
 </header>
 
-<div class="grid">
+<nav class="tabs" aria-label="Chọn thẻ chấm điểm">
+  <button class="tabbtn active" id="tabBtnText" type="button"><b>Thẻ 1 · Chấm content text - kịch bản</b><span>Dán caption, bài viết, landing page hoặc kịch bản video để chấm điểm, bôi đỏ lỗi và gợi ý sửa.</span></button>
+  <button class="tabbtn" id="tabBtnVideo" type="button"><b>Thẻ 2 · Chấm video</b><span>Tải video lên, tự trích xuất chữ/lời thoại, chấm hình ảnh, âm thanh, kịch bản và CTA.</span></button>
+</nav>
+
+<div class="grid" data-tab-panel="text">
   <section class="card" aria-label="Nhập content">
-    <h2>1. Dán content của anh vào đây</h2>
+    <h2>Chấm content text - kịch bản</h2>
     <p class="hint">Caption, kịch bản video, bài website hay landing page đều được. Không bắt buộc điền thêm gì cả.</p>
     <textarea id="content" placeholder="Ví dụ: Chủ doanh nghiệp đang mất 2 tiếng mỗi ngày để trả lời inbox hỏi giá?&#10;&#10;..."></textarea>
     <div class="row">
@@ -162,7 +174,7 @@ input[type=file]{width:100%}
   </section>
 
   <section class="card" aria-label="Kết quả chấm điểm">
-    <h2>2. Kết quả đánh giá</h2>
+    <h2>Kết quả đánh giá text - kịch bản</h2>
     <p class="hint" id="resultHint">Chưa có kết quả. Anh dán content rồi bấm “Chấm điểm ngay”, hoặc bấm một bài mẫu để xem bot làm việc.</p>
     <div id="result" class="hidden">
       <div class="scorehead">
@@ -262,7 +274,7 @@ input[type=file]{width:100%}
   </section>
 </div>
 
-<section class="card" style="margin-top:18px" aria-label="AI đọc ngữ nghĩa">
+<section class="card" style="margin-top:18px" data-tab-panel="text" aria-label="AI đọc ngữ nghĩa">
   <h2>AI đọc ngữ nghĩa sâu (tùy chọn)</h2>
   <p class="hint">Phần chấm quy tắc chạy ngay trên trình duyệt. Khi anh bấm nút AI, content mới được gửi tới nhà cung cấp AI anh cấu hình để đọc ngữ nghĩa: mục đích, tệp khách, insight thật hay nói chung chung, thông điệp, điểm mạnh/yếu kèm trích đoạn. API key chỉ lưu trên trình duyệt này, không nằm trong mã nguồn website. Không dùng trên máy dùng chung.</p>
   <details>
@@ -279,8 +291,8 @@ input[type=file]{width:100%}
   <div id="aiSemanticResult"><p class="hint">Chưa chạy AI ngữ nghĩa. Chấm content ở mục 1 trước, cấu hình API key, rồi bấm nút trên.</p></div>
 </section>
 
-<section class="card" style="margin-top:18px" aria-label="Chấm điểm video">
-  <h2>3. Chấm điểm video và kiểm tra kịch bản</h2>
+<section class="card hidden" style="margin-top:18px" data-tab-panel="video" aria-label="Chấm điểm video">
+  <h2>Chấm video và kiểm tra kịch bản</h2>
   <p class="hint">Tải video lên để bot kiểm tra khung hình, thời lượng, độ phân giải, chuyển động, âm thanh và kịch bản/lời thoại. Video được xử lý ngay trên trình duyệt của anh, không gửi lên máy chủ. Dán kịch bản hoặc transcript để bot đối chiếu hook 3 giây đầu, nhịp nói, painpoint, bằng chứng, offer và CTA đã chuẩn chưa.</p>
   <div class="video-grid">
     <div>
@@ -1785,7 +1797,7 @@ $("btnScoreVideo").addEventListener("click",function(){scoreVideo().catch(functi
 $("btnUseScript").addEventListener("click",function(){
  var script=$("videoScript").value.trim();
  if(!script){toast("Anh dán kịch bản trước nhé.");return;}
- $("content").value=script;state.overrides={};state.ignored={};score(true);
+ $("content").value=script;state.overrides={};state.ignored={};switchTab("text");score(true);
  window.scrollTo({top:0,behavior:"smooth"});
 });
 
@@ -1927,6 +1939,21 @@ $("importHistory").addEventListener("change",async function(){
    toast("Đã nhập lịch sử và kết quả thật.");
  }catch(e){toast("Không nhập được file JSON này.");}
 });
+
+/* ---------- Two tabs: text/script and video ---------- */
+function switchTab(name){
+ var target=name==="video"?"video":"text";
+ Array.prototype.forEach.call(document.querySelectorAll("[data-tab-panel]"),function(el){
+   el.classList.toggle("hidden",el.getAttribute("data-tab-panel")!==target);
+ });
+ $("tabBtnText").classList.toggle("active",target==="text");
+ $("tabBtnVideo").classList.toggle("active",target==="video");
+ try{localStorage.setItem("chamContentTab",target);}catch(e){}
+ if(history&&history.replaceState)history.replaceState(null,"","#"+target);
+}
+$("tabBtnText").addEventListener("click",function(){switchTab("text");});
+$("tabBtnVideo").addEventListener("click",function(){switchTab("video");});
+switchTab(location.hash==="#video"?"video":(localStorage.getItem("chamContentTab")||"text"));
 loadAiConfig();
 
 renderHistory();renderCalibration();
