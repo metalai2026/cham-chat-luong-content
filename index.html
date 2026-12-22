@@ -183,6 +183,9 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
       <p class="hint">Mỗi cửa đều nêu bằng chứng trong bài, vì sao quan trọng với mục đích/tệp khách, và cách sửa cụ thể. Trượt nhiều cửa sẽ bị áp trần điểm dù câu chữ nghe hay.</p>
       <div id="strictBox"></div>
 
+      <h3>Nhận xét UI/UX riêng cho nền tảng</h3>
+      <div id="platformBox"></div>
+
       <h3>Điểm từng tiêu chí</h3>
       <div id="criteriaBars"></div>
 
@@ -514,6 +517,153 @@ function strictAudit(text,ctx,c,purpose,errors,hook){
  return {items:items,fails:fails,warns:warns,score:score};
 }
 
+
+/* ---------- Platform-specific risk adjustment + UI/UX review ---------- */
+var RISK_ORDER={"Thấp":1,"Trung bình":2,"Cao":3};
+function riskName(n){return n>=3?"Cao":n===2?"Trung bình":"Thấp";}
+var PLATFORM_RISK={
+ /* group: {platformKey: [delta, note]} ; platformKey matched by substring */
+ "Từ tục / phân biệt":{
+   "LinkedIn":[0,"Trên LinkedIn, văng tục/xúc phạm phá uy tín nghề nghiệp ngay lập tức vì khách là đối tác/doanh nghiệp và bài gắn với hồ sơ cá nhân."],
+   "Zalo":[0,"Trên Zalo, quan hệ là 1-1 và gần gũi như số điện thoại thật; một câu văng tục làm khách chặn liên lạc."],
+   "TikTok":[0,"Trên TikTok, văng tục trong lời thoại/chữ trên video có thể bị giảm phân phối và hạn chế quảng cáo."],
+   "YouTube":[0,"Trên YouTube, văng tục ở đầu video ảnh hưởng điều kiện kiếm tiền và quảng cáo."],
+   "Facebook":[0,"Trên Facebook/Instagram, văng tục khiến quảng cáo dễ bị từ chối và bài dễ bị báo cáo."],
+   "Website":[-1,"Trên website không bị thuật toán gỡ, nhưng văng tục làm mất niềm tin và hại thương hiệu lâu dài."]},
+ "Teencode / viết lái":{
+   "LinkedIn":[2,"LinkedIn là môi trường nghề nghiệp: teencode bị đọc là thiếu chuyên nghiệp, rủi ro uy tín cao."],
+   "Zalo":[1,"Zalo khách 35–65 tuổi nhiều, teencode khó hiểu và giảm tin cậy khi tư vấn bán hàng."],
+   "Website":[1,"Trên website, teencode hại SEO, khả năng đọc và uy tín thương hiệu."],
+   "TikTok":[-1,"TikTok quen giọng trẻ nên teencode ít bị phạt hơn, nhưng với tệp khách 35–65 vẫn giảm tin cậy."],
+   "Facebook":[0,"Facebook tệp rộng: teencode làm khách lớn tuổi bỏ qua bài."]},
+ "Tiếng lóng / không hợp độ tuổi":{
+   "LinkedIn":[2,"Tiếng lóng bán hàng trên LinkedIn làm giảm uy tín chuyên gia."],
+   "Zalo":[1,"Khách Zalo thường lớn tuổi, tiếng lóng khó hiểu và kém tin cậy."],
+   "TikTok":[-1,"TikTok chấp nhận tiếng lóng tốt hơn, miễn đúng văn hóa tệp khách."],
+   "Website":[1,"Trên website, tiếng lóng làm bài thiếu chuyên nghiệp và khó SEO."]},
+ "Chạm thuộc tính cá nhân":{
+   "Facebook":[0,"Meta cấm quảng cáo ám chỉ thuộc tính cá nhân: đây là lỗi bị từ chối quảng cáo kinh điển."],
+   "Instagram":[0,"Meta cấm quảng cáo ám chỉ thuộc tính cá nhân: đây là lỗi bị từ chối quảng cáo kinh điển."],
+   "TikTok":[0,"TikTok cũng hạn chế quảng cáo chạm vào ngoại hình/tình trạng cá nhân."],
+   "Website":[-1,"Trên website không bị từ chối quảng cáo, nhưng vẫn làm khách thấy bị phán xét."],
+   "LinkedIn":[-1,"LinkedIn ít soi thuộc tính cá nhân hơn Meta, nhưng vẫn hại uy tín."]},
+ "Sức khỏe / ngoại hình":{
+   "Facebook":[0,"Meta hạn chế mạnh claim sức khỏe/ngoại hình trong quảng cáo."],
+   "TikTok":[0,"TikTok hạn chế mạnh claim chữa bệnh/giảm cân."],
+   "YouTube":[0,"YouTube hạn chế claim sức khỏe gây hiểu lầm, ảnh hưởng kiếm tiền."],
+   "Website":[-1,"Website rủi ro pháp lý và niềm tin: claim sức khỏe cần căn cứ và cảnh báo phù hợp."]},
+ "Tài chính / thu nhập":{
+   "Facebook":[0,"Meta soi kỹ quảng cáo thu nhập/làm giàu."],
+   "TikTok":[0,"TikTok hạn chế quảng cáo tài chính hứa hẹn thu nhập."],
+   "YouTube":[0,"YouTube hạn chế claim tài chính gây hiểu lầm."],
+   "Website":[-1,"Website rủi ro pháp lý/niềm tin nếu hứa thu nhập không điều kiện."]},
+ "Kêu gọi tương tác rẻ tiền":{
+   "Facebook":[1,"Facebook giảm phân phối bài câu like/share/tag đổi thưởng."],
+   "Instagram":[1,"Instagram giảm phân phối engagement bait."],
+   "TikTok":[0,"TikTok cũng giảm phân phối kêu gọi tương tác rẻ tiền."],
+   "LinkedIn":[-1,"LinkedIn ít phạt engagement bait hơn, nhưng câu hỏi chất lượng vẫn hiệu quả hơn."],
+   "Website":[-1,"Trên website, kêu gọi like/share không có tác dụng SEO."]},
+ "Giật gân / clickbait":{
+   "YouTube":[1,"YouTube phạt tiêu đề/thumbnail clickbait không trả đúng nội dung bằng giảm đề xuất."],
+   "TikTok":[1,"TikTok đo tỷ lệ xem hết: hook giật gân không trả đúng làm khách thoát sớm."],
+   "Facebook":[0,"Facebook giảm phân phối clickbait."],
+   "LinkedIn":[0,"LinkedIn: giật gân làm giảm uy tín chuyên gia."]},
+ "Spam":{
+   "Facebook":[0,"Facebook: nhiều hashtag/link trông spam và giảm phân phối; nên giữ 0–3 hashtag."],
+   "Instagram":[-0,"Instagram chấp nhận nhiều hashtag hơn Facebook, nhưng quá 5 vẫn loãng chủ đề."],
+   "TikTok":[-0,"TikTok hashtag giúp khám phá, giữ 3–5 hashtag đúng chủ đề."],
+   "LinkedIn":[0,"LinkedIn hợp 3–5 hashtag nghề nghiệp ở cuối bài."]}
+};
+function adjustErrorForPlatform(e,platform){
+ e.originalRisk=e.risk;
+ var table=PLATFORM_RISK[e.group];
+ e.platformNote="";
+ if(table){
+   for(var key in table){
+     if(platform&&platform.indexOf(key)>=0){
+       e.risk=riskName(Math.max(1,Math.min(3,RISK_ORDER[e.risk]+table[key][0])));
+       e.platformNote=table[key][1];
+       break;
+     }
+   }
+ }
+ if(!e.platformNote)e.platformNote="Áp dụng trên "+(platform||"nền tảng đang chấm")+": mức rủi ro "+e.risk.toLowerCase()+" theo quy tắc nền tảng và tệp khách.";
+ return e;
+}
+var PLATFORM_UI={
+ "Facebook":{hookMax:90,lenMin:35,lenMax:220,tags:[0,3],linksMax:1,note:"Facebook cắt caption sau vài dòng đầu: hook phải nằm trong khoảng 90 ký tự đầu, đoạn ngắn, CTA rõ, ít hashtag, link để ở bình luận nếu sợ giảm phân phối."},
+ "TikTok":{hookMax:60,lenMin:15,lenMax:120,tags:[3,5],linksMax:0,note:"TikTok quyết định trong 3 giây đầu: chữ hook trên video ngắn, phụ đề rõ, tránh vùng nút/icon bên phải và caption dưới cùng, CTA nói miệng + chữ trên màn hình."},
+ "Instagram/Reels":{hookMax:70,lenMin:15,lenMax:150,tags:[3,8],linksMax:0,note:"Reels: hook 3 giây đầu, chữ không che mặt và không lọt vùng caption/nút; caption ngắn, hashtag ở cuối, CTA lưu/chia sẻ/gửi tin nhắn."},
+ "YouTube/Shorts":{hookMax:60,lenMin:20,lenMax:200,tags:[0,3],linksMax:2,note:"YouTube: tiêu đề + thumbnail quyết định lượt bấm, 30 giây đầu phải trả lời hứa tiêu đề; Shorts cần hook ngay khung hình đầu và phụ đề."},
+ "Zalo":{hookMax:80,lenMin:20,lenMax:180,tags:[0,0],linksMax:1,note:"Zalo là quan hệ 1-1: giọng lịch sự, rõ người gửi, nút gọi/nhắn trực tiếp, tránh spam broadcast và teencode."},
+ "LinkedIn":{hookMax:100,lenMin:60,lenMax:300,tags:[3,5],linksMax:1,note:"LinkedIn: mở đầu bằng insight nghề nghiệp, đoạn ngắn dễ quét, giọng chuyên gia, 3–5 hashtag cuối bài, tránh bán hàng dồn dập."},
+ "X":{hookMax:100,lenMin:10,lenMax:80,tags:[0,2],linksMax:1,note:"X: một ý duy nhất, câu ngắn, hook ngay câu đầu, tối đa 1–2 hashtag."},
+ "Threads":{hookMax:100,lenMin:10,lenMax:120,tags:[0,2],linksMax:1,note:"Threads: giọng trò chuyện, câu hỏi mở, đoạn ngắn, ít hashtag và link."},
+ "Website/Blog":{hookMax:160,lenMin:300,lenMax:2500,tags:[0,0],linksMax:10,note:"Website/Blog: tiêu đề rõ ý định tìm kiếm, mở bài trả lời thẳng, H2/H3 quét được, đoạn ngắn, liên kết nội bộ, CTA cuối bài."},
+ "Landing page":{hookMax:90,lenMin:80,lenMax:600,tags:[0,0],linksMax:3,note:"Landing page: màn hình đầu phải có lợi ích + giá/offer + nút CTA, form ngắn, bằng chứng gần nút bấm, hotline/Zalo dễ thấy trên điện thoại."}
+};
+function platformReview(text,ctx,platform,c,errors,hook){
+ var ui=PLATFORM_UI[platform]||PLATFORM_UI["Facebook"];
+ var w=wordsOf(text).length;
+ var paras=text.split(/\n+/).map(function(x){return x.trim();}).filter(Boolean);
+ var longParas=paras.filter(function(x){return wordsOf(x).length>60;}).length;
+ var emoji=(text.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu)||[]).length;
+ var ctaPos=-1;var cm=text.toLowerCase().match(/(nhắn tin|inbox|đăng ký|liên hệ|bấm vào|để lại|mua ngay|đặt hàng|bình luận|comment)/);
+ if(cm)ctaPos=text.toLowerCase().indexOf(cm[0])/Math.max(1,text.length);
+ var items=[];
+ function add(name,status,evidence,why,fix){items.push({name:name,status:status,evidence:evidence,why:why,fix:fix});}
+ add("Hook hiển thị trước khi bị cắt",
+   hook.length<=ui.hookMax?"pass":(hook.length<=ui.hookMax*1.6?"warn":"fail"),
+   "Dòng đầu dài "+hook.length+" ký tự; chuẩn "+platform+" khoảng "+ui.hookMax+" ký tự đầu quyết định khách có đọc tiếp không.",
+   ui.note,
+   "Đưa ý quan trọng nhất lên đầu dòng đầu, cắt phần dẫn dắt; chi tiết để đoạn sau.");
+ add("Độ dài phù hợp nền tảng",
+   (w>=ui.lenMin&&w<=ui.lenMax)?"pass":"warn",
+   "Bài dài "+w+" từ; khoảng hợp lý trên "+platform+" là "+ui.lenMin+"–"+ui.lenMax+" từ cho định dạng này.",
+   "Quá ngắn thì thiếu lý do tin, quá dài trên social thì khách bỏ giữa chừng trước khi tới CTA.",
+   w<ui.lenMin?"Bổ sung painpoint cụ thể, bằng chứng và CTA.":"Cắt ý phụ, giữ một thông điệp chính; phần dài chuyển thành carousel/video/bài website.");
+ add("Đoạn văn dễ đọc trên điện thoại",
+   longParas===0?"pass":(longParas===1?"warn":"fail"),
+   longParas?("Có "+longParas+" đoạn dài trên 60 từ, đọc trên điện thoại rất mệt."):"Các đoạn đều ngắn, quét nhanh được.",
+   "Phần lớn khách đọc bằng điện thoại; đoạn dài làm mắt mất dòng và thoát bài.",
+   "Tách mỗi đoạn 1–3 câu, xuống dòng giữa các ý, dùng gạch đầu dòng cho danh sách.");
+ add("Vị trí và độ rõ của CTA",
+   c.cta===0?"fail":(ctaPos>=0.5?"pass":"warn"),
+   c.cta===0?"Không có CTA.":"CTA nằm ở khoảng "+Math.round(ctaPos*100)+"% độ dài bài.",
+   "CTA ở cuối sau khi khách đã hiểu lợi ích thì chuyển đổi tốt hơn; CTA quá sớm khi khách lạnh dễ bị bỏ qua.",
+   "Đặt một CTA duy nhất ở cuối bài, nói rõ bấm đâu/nhắn ai/nhận được gì.");
+ add("Hashtag và link theo nền tảng",
+   (c.hashtags>=ui.tags[0]&&c.hashtags<=ui.tags[1]&&c.links<=ui.linksMax)?"pass":"warn",
+   "Bài có "+c.hashtags+" hashtag và "+c.links+" link; chuẩn "+platform+": "+ui.tags[0]+"–"+ui.tags[1]+" hashtag, tối đa "+ui.linksMax+" link trong bài.",
+   "Hashtag/link sai chuẩn nền tảng làm bài trông spam hoặc giảm phân phối.",
+   "Chỉnh số hashtag/link theo chuẩn nền tảng; trên Facebook cân nhắc để link ở bình luận đầu tiên.");
+ if(/TikTok|Reels|YouTube/.test(platform)){
+   add("Chữ trên video, phụ đề và vùng an toàn",
+     (ctx.visual||ctx.transcript)?"warn":"fail",
+     (ctx.visual||ctx.transcript)?"Đã có mô tả hình/transcript để đối chiếu, nhưng bot chưa xem video thật.":"Chưa có mô tả 3 giây đầu/transcript nên chưa kiểm chứng được chữ trên video.",
+     "Chữ bị che bởi caption, nút CTA và cột icon phải là lỗi UI/UX phổ biến nhất của video dọc; phụ đề giúp khách xem không tiếng.",
+     "Giữ chữ hook ở vùng giữa-trên, tránh đáy và cột icon phải, phụ đề trắng đậm nền mờ, hook hiện trong 3 giây đầu.");
+ }
+ if(platform==="Website/Blog"){
+   add("Cấu trúc quét được (tiêu đề phụ, mở bài)",
+     (/(^|\n)\s*#{1,3}\s/.test(text)||paras.length>=5)?"pass":"warn",
+     "Bài có "+paras.length+" đoạn"+(/(^|\n)\s*#{1,3}\s/.test(text)?", có tiêu đề phụ.":", chưa thấy tiêu đề phụ H2/H3."),
+     "Khách và Google đều quét tiêu đề phụ trước khi đọc; bài một khối chữ dài bị bỏ qua.",
+     "Thêm H2/H3 theo câu hỏi khách hay tìm, mở bài trả lời thẳng trong 2–3 câu đầu.");
+ }
+ if(platform==="Landing page"){
+   add("Màn hình đầu và ma sát form",
+     (c.price>0&&c.cta>0)?"pass":"warn",
+     (c.price>0?"Có giá/offer.":"Chưa thấy giá/offer.")+" "+(c.cta>0?"Có CTA.":"Chưa có CTA rõ."),
+     "Landing page quyết định ở màn hình đầu: lợi ích, giá, bằng chứng và nút bấm phải thấy ngay không cần cuộn.",
+     "Đưa lợi ích chính + giá/offer + nút đăng ký lên màn hình đầu, form càng ít trường càng tốt, hotline/Zalo cố định dưới đáy trên điện thoại.");
+ }
+ var fails=items.filter(function(x){return x.status==="fail";}).length;
+ var warns=items.filter(function(x){return x.status==="warn";}).length;
+ var score=Math.round((items.length-fails-warns*0.5)/items.length*100);
+ return {platform:platform,note:ui.note,items:items,score:score,fails:fails,warns:warns,emoji:emoji};
+}
+
 function analyzeContent(rawText,ctx,overrides,ignored){
  ctx=ctx||{};overrides=overrides||{};
  var text=(rawText||"").trim();
@@ -522,6 +672,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var platform=overrides.platform||detectPlatform(full,ctx);
  var age=overrides.age||detectAge(full,ctx);
  var errors=scanErrors(text,platform,ignored);
+ errors.forEach(function(e){adjustErrorForPlatform(e,platform);});
  var w=wordsOf(text).length, sents=sentencesOf(text);
  var hook=firstLine(text), hookWords=wordsOf(hook).length;
  var c={pain:sig(t,RE.pain),benefit:sig(t,RE.benefit),proof:sig(t,RE.proof),cta:sig(t,RE.cta),ctaDest:sig(t,RE.ctaDest),
@@ -551,6 +702,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var formulaCover=fs[formula]||0.4;
  var purpose=inferPurpose(full,ctx,c,mainType,age,hook);
  var strict=strictAudit(full,ctx,c,purpose,errors,hook);
+ var platformUx=platformReview(text,ctx,platform,c,errors,hook);
  /* criterion fractions */
  var errByGroup={};errors.forEach(function(e){errByGroup[e.group]=(errByGroup[e.group]||0)+1;});
  var severe=errors.filter(function(e){return e.risk==="Cao";}).length;
@@ -654,11 +806,11 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var confidence=(ctx.platform||ctx.industry||ctx.product)?"Trung bình–cao (đã có ngữ cảnh bổ sung)":"Trung bình (chấm từ content anh dán; thêm ngữ cảnh sẽ chính xác hơn)";
  return {text:text,platform:platform,age:age,mainType:mainType,weightType:weightType,ratios:ratios,formula:formula,formulaCover:formulaCover,
    hook:hook,counts:c,words:w,fillerSigns:fillerSigns,fillerReasons:fillerReasons,criteria:criteria,total:total,grade:grade,verdict:verdict,caps:caps,
-   errors:errors,purpose:purpose,strict:strict,strengths:strengths,issues:issues,lenses:lenses,hooks:hooks,ctas:ctas,rewrite:rewrite,metric:metric,abTest:abTest,confidence:confidence};
+   errors:errors,purpose:purpose,strict:strict,platformUx:platformUx,strengths:strengths,issues:issues,lenses:lenses,hooks:hooks,ctas:ctas,rewrite:rewrite,metric:metric,abTest:abTest,confidence:confidence};
 }
 var SAMPLE_GOOD="Chủ doanh nghiệp đang mất 2 tiếng mỗi ngày chỉ để trả lời inbox hỏi giá?\n\nTheo khảo sát nội bộ với 120 chủ hộ kinh doanh online, phần lớn khách rời đi khi chờ phản hồi quá 15 phút. Metal.AI hỗ trợ soạn sẵn câu trả lời theo đúng bảng giá của anh/chị, nhân viên chỉ cần kiểm tra và bấm gửi.\n\nGói Skills hiện là 399.000đ, có file hướng dẫn chi tiết và bảo hành kỹ thuật trọn đời. Anh/chị có thể xem demo trên chính sản phẩm của mình trước khi quyết định, không bắt buộc mua.\n\nNhắn tin cho fanpage để nhận demo miễn phí và được tư vấn đúng ngành của anh/chị.";
 var SAMPLE_BAD="Hôm nay là một ngày đẹp trời, shop xin giới thiệu sản phẩm chất lượng cao, giá cả hợp lý, phục vụ tận tâm.\n\nSản phẩm đa dạng mẫu mã, uy tín hàng đầu, hân hạnh phục vụ quý khách.\n\nQuý khách quan tâm liên hệ để biết thêm chi tiết nhé.";
-if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
+if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
 
 /* ---------- UI ---------- */
 if(typeof document!=="undefined"){
@@ -714,7 +866,7 @@ function renderErrors(r){
    '<div style="margin-top:6px"><b>Vì sao bị coi là lỗi:</b> '+esc(e.reason)+'</div>'+
    '<div><b>Ảnh hưởng:</b> '+esc(e.impact||"")+'</div>'+
    '<div><b>Cách sửa:</b> '+esc(e.fixHow||"")+'</div>'+
-   '<div><b>Khi nào được giữ:</b> '+esc(e.exception||"")+'</div></div>';
+   '<div><b>Khi nào được giữ:</b> '+esc(e.exception||"")+'</div><div><b>Riêng trên '+esc(e.platform)+':</b> '+esc(e.platformNote||"")+'</div></div>';
  }).join("");
  Array.prototype.forEach.call(document.querySelectorAll("[data-err],[data-erritem]"),function(el){
    el.addEventListener("click",function(){
@@ -729,7 +881,7 @@ function showErrDetail(id){
  var r=state.result,e=r.errors.filter(function(x){return x.id===id;})[0];
  if(!e){$("errDetail").innerHTML="";return;}
  $("errDetail").innerHTML='<div class="errdetail"><span class="tag red">'+esc(e.group)+'</span><span class="tag amber">Rủi ro '+esc(e.risk)+'</span><span class="tag">Nền tảng: '+esc(e.platform)+'</span>'+
-  '<p class="kv"><b>Đoạn bị bôi đỏ:</b> “'+esc(e.text)+'”</p><p class="kv"><b>Vì sao bị coi là lỗi:</b> '+esc(e.reason)+'</p><p class="kv"><b>Ảnh hưởng:</b> '+esc(e.impact||"")+'</p><p class="kv"><b>Cách sửa:</b> '+esc(e.fixHow||"")+'</p><p class="kv"><b>Khi nào được giữ:</b> '+esc(e.exception||"")+'</p>'+
+  '<p class="kv"><b>Đoạn bị bôi đỏ:</b> “'+esc(e.text)+'”</p><p class="kv"><b>Vì sao bị coi là lỗi:</b> '+esc(e.reason)+'</p><p class="kv"><b>Ảnh hưởng:</b> '+esc(e.impact||"")+'</p><p class="kv"><b>Cách sửa:</b> '+esc(e.fixHow||"")+'</p><p class="kv"><b>Khi nào được giữ:</b> '+esc(e.exception||"")+'</p><p class="kv"><b>Riêng trên '+esc(e.platform)+':</b> '+esc(e.platformNote||"")+'</p>'+
   (e.replacement!==e.text?'<div class="rep"><b>Thay thế tuân thủ hơn:</b> '+(e.replacement?"“"+esc(e.replacement)+"”":"<i>xóa cụm này</i>")+'</div>':'<div class="rep">Lỗi này cần anh sửa tay theo ngữ cảnh, bot không tự thay.</div>')+
   '<div class="row">'+(e.replacement!==e.text?'<button class="small primary" id="btnReplaceOne" type="button">Thay thế ngay</button>':"")+'<button class="small" id="btnIgnoreOne" type="button">Không phải lỗi, bỏ qua</button></div></div>';
  var br=$("btnReplaceOne");
@@ -775,6 +927,17 @@ function render(r){
      '<div><b>Vì sao quan trọng:</b> '+esc(x.why)+'</div>'+
      (x.status!=="pass"?'<div><b>Cách sửa:</b> '+esc(x.fix)+'</div>':"")+'</div>';
   }).join("");
+ $("platformBox").innerHTML=
+  '<p class="kv"><b>Nền tảng đang chấm:</b> '+esc(r.platformUx.platform)+' · <b>Điểm UI/UX:</b> '+r.platformUx.score+'/100 (đạt '+(r.platformUx.items.length-r.platformUx.fails-r.platformUx.warns)+', cần cải thiện '+r.platformUx.warns+', trượt '+r.platformUx.fails+')</p>'+
+  '<p class="kv">'+esc(r.platformUx.note)+'</p>'+
+  r.platformUx.items.map(function(x){
+    var tag=x.status==="pass"?'<span class="tag green">Đạt</span>':x.status==="warn"?'<span class="tag amber">Cần cải thiện</span>':'<span class="tag red">Trượt</span>';
+    return '<div class="issue '+(x.status==="pass"?"green":x.status==="warn"?"amber":"red")+'">'+tag+'<b class="t">'+esc(x.name)+'</b>'+
+     '<div><b>Bằng chứng:</b> '+esc(x.evidence)+'</div>'+
+     '<div><b>Vì sao quan trọng trên '+esc(r.platformUx.platform)+':</b> '+esc(x.why)+'</div>'+
+     (x.status!=="pass"?'<div><b>Cách sửa cho nền tảng này:</b> '+esc(x.fix)+'</div>':"")+'</div>';
+  }).join("")+
+  '<p class="hint">Đổi nền tảng ở mục nhận diện rồi chấm lại: điểm UI/UX, mức rủi ro từ ngữ và cách sửa sẽ thay đổi theo nền tảng mới.</p>';
  $("criteriaBars").innerHTML=r.criteria.map(function(cr){
    var p=Math.round(cr.fraction*100);
    return '<div class="bar'+(p<50?" low":"")+'"><div class="lab"><span>'+esc(cr.name)+'</span><b>'+cr.points+"/"+cr.weight+'</b></div><div class="track"><div class="fill" style="width:'+p+'%"></div></div></div>';
