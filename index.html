@@ -193,6 +193,9 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
       <h3>Định hướng theo kiểu content</h3>
       <div id="typeBox"></div>
 
+      <h3>Đánh giá lạm dụng AI viết</h3>
+      <div id="aiBox"></div>
+
       <h3>Bản đồ vấn đề cho người viết</h3>
       <p class="hint">Gom mọi vấn đề theo nhóm việc người viết cần sửa, xếp việc quan trọng nhất lên trước. Mỗi vấn đề nêu trích đoạn, vì sao hại mục đích/tệp khách và cách sửa cụ thể.</p>
       <div id="diagnosisBox"></div>
@@ -812,6 +815,12 @@ function writerDiagnosis(r){
  if(r.foundation)r.foundation.items.filter(function(x){return x.status!=="pass";}).forEach(function(x){
    push("Nền tảng marketing",x.status==="fail"?"red":"amber",x.name,x.evidence,x.why,x.fix);
  });
+ if(r.aiAbuse&&r.aiAbuse.risk>=40){
+   push("Lạm dụng AI viết",r.aiAbuse.risk>=65?"red":"amber","Dấu hiệu lạm dụng AI viết mức "+r.aiAbuse.level.toLowerCase()+" ("+r.aiAbuse.risk+"/100)",
+     r.aiAbuse.signals.map(function(x){return x.name+": "+x.examples.join(", ");}).join(" · ")||r.aiAbuse.verdict,
+     "Content nghe như văn máy làm khách giảm tin, thương hiệu mất giọng riêng và bài dễ giống hàng nghìn bài AI khác trên cùng nền tảng.",
+     "Thêm chi tiết thật chỉ người trong cuộc mới biết: case, con số, thời điểm, câu nói của khách, ý kiến cá nhân; cắt cụm sáo rỗng và từ nối khuôn mẫu, đọc thành tiếng để sửa nhịp câu.");
+ }
  r.errors.forEach(function(e){
    push("Từ ngữ và tuân thủ",e.risk==="Cao"?"red":"amber","“"+e.text+"” — "+e.group,e.reason,e.impact,(e.fixHow||"")+(e.replacement?" Thay bằng: “"+e.replacement+"”.":"")+" "+(e.platformNote||""));
  });
@@ -886,6 +895,67 @@ function foundationAudit(text,ctx,c,mainType,purpose,hook){
  return {items:items,score:score,fails:fails,warns:warns,awareness:awareness,mode:ctx.mode||"organic"};
 }
 
+
+/* ---------- AI-abuse / human-voice audit ---------- */
+function aiAbuseAudit(text,c){
+ var t=text.toLowerCase(),w=Math.max(1,wordsOf(text).length);
+ var signals=[],human=[];
+ function sigAi(name,re,weight,why,fix){
+   var m=text.match(re);
+   if(m&&m.length)signals.push({name:name,count:m.length,examples:Array.from(new Set(m.map(function(x){return x.trim();}))).slice(0,4),weight:weight,why:why,fix:fix});
+ }
+ sigAi("Cụm sáo rỗng kiểu AI",/(trong thế giới ngày nay|hãy cùng khám phá|không thể phủ nhận rằng|điều quan trọng cần lưu ý|giải pháp toàn diện|nâng tầm trải nghiệm|tối ưu hóa hiệu quả|mở ra cơ hội|bứt phá|đột phá|hành trình|khám phá ngay|đừng bỏ lỡ cơ hội)/gi,9,
+   "Cụm mở đầu/kết luận khuôn mẫu xuất hiện ở hàng nghìn bài AI, khách đọc là nhận ra và giảm tin.",
+   "Xóa cụm sáo, thay bằng tình huống thật, tên việc cụ thể hoặc câu nói của khách.");
+ sigAi("Cấu trúc đối lập khuôn mẫu",/(không chỉ .{0,40} mà còn|không đơn thuần là|hơn cả một|không phải .{0,30} mà là)/gi,7,
+   "Cấu trúc 'không chỉ... mà còn' lặp lại là dấu vân tay văn AI khi dùng dày.",
+   "Viết thẳng một ý chính, bỏ vế đối lập trang trí.");
+ sigAi("Từ nối học thuật dày đặc",/(bên cạnh đó|hơn nữa|ngoài ra|đặc biệt là|tuy nhiên|do đó|vì vậy|tóm lại|nhìn chung|trên thực tế)/gi,4,
+   "Từ nối dày làm bài nghe như bài luận tổng hợp, không như người thật đang nói với khách.",
+   "Cắt bớt từ nối, để mạch ý tự nối bằng ví dụ và câu ngắn.");
+ sigAi("Tính từ quảng cáo chung chung",/(tuyệt vời|hoàn hảo|xuất sắc|ấn tượng|đẳng cấp|chất lượng cao|hiệu quả vượt trội|trải nghiệm tuyệt vời|dịch vụ tận tâm|giá cả hợp lý)/gi,6,
+   "Tính từ khen chung chung không kèm chi tiết là dấu hiệu AI tự khen thay bằng chứng.",
+   "Thay tính từ bằng con số, thời gian, kết quả hoặc phản hồi thật.");
+ sigAi("Liệt kê 3 ý đều tăm tắp",/(thứ nhất|thứ hai|thứ ba|đầu tiên|tiếp theo|cuối cùng)/gi,4,
+   "Liệt kê đều đặn mọi bài theo cùng một khuôn làm content giống nhau và thiếu giọng riêng.",
+   "Giữ liệt kê khi thật cần; xen câu chuyện, ví dụ hoặc ý kiến cá nhân giữa các ý.");
+ var sents=sentencesOf(text).map(function(x){return wordsOf(x).length;}).filter(function(x){return x>2;});
+ var avg=sents.length?sents.reduce(function(a,b){return a+b;},0)/sents.length:0;
+ var variance=sents.length?sents.reduce(function(a,b){return a+Math.pow(b-avg,2);},0)/sents.length:0;
+ var sd=Math.sqrt(variance);
+ if(sents.length>=5&&sd<4)signals.push({name:"Nhịp câu quá đều",count:sents.length,examples:["Độ dài câu trung bình "+Math.round(avg)+" từ, độ lệch chỉ "+sd.toFixed(1)],weight:8,
+   why:"Người thật viết câu dài ngắn thất thường theo cảm xúc; câu đều tăm tắp là dấu hiệu văn máy đã làm mượt quá tay.",
+   fix:"Xen câu rất ngắn để nhấn, câu dài để kể; đọc thành tiếng và sửa chỗ nghe như đọc văn mẫu."});
+ var listLines=text.split(/\n/).filter(function(x){return /^\s*([-*•]|\d+[.)])\s+/.test(x);}).length;
+ if(listLines>=5)signals.push({name:"Danh sách gạch đầu dòng dày",count:listLines,examples:[listLines+" dòng liệt kê"],weight:5,
+   why:"AI thích biến mọi thứ thành danh sách; bài social toàn gạch đầu dòng trông như tài liệu, thiếu hơi người.",
+   fix:"Giữ danh sách cho phần thật cần quét nhanh, phần còn lại viết thành đoạn kể chuyện."});
+ var emojiBullets=(text.match(/^[^\S\n]*[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gmu)||[]).length;
+ if(emojiBullets>=3)signals.push({name:"Emoji đầu dòng theo khuôn",count:emojiBullets,examples:[emojiBullets+" dòng mở bằng emoji"],weight:5,
+   why:"Emoji xếp đều đầu mỗi dòng là khuôn content AI phổ biến, dễ làm bài trông rẻ và giống nhau.",
+   fix:"Bỏ emoji trang trí hoặc chỉ giữ một điểm nhấn thật cần thiết."});
+ /* human counter-signals */
+ if(c.numbers>=2)human.push("Có con số cụ thể ("+c.numbers+" tín hiệu số)");
+ if(/(tôi|em|mình|anh\/chị|khách của|hôm qua|tuần trước|tháng trước|lúc \d|22h|cuối ngày|mỗi kỳ)/.test(t))human.push("Có người thật, thời điểm hoặc tình huống cụ thể");
+ if(/(theo tôi|theo em|thật lòng|nói thẳng|kinh nghiệm của|bài học|từng|hồi đó|câu chuyện)/.test(t))human.push("Có ý kiến/trải nghiệm cá nhân");
+ if(c.proof>0)human.push("Có bằng chứng/demo/case thật");
+ if(/(hà nội|sài gòn|tp\.|quận|phường|zalo|hotline|fanpage|group)/.test(t))human.push("Có bối cảnh địa phương/kênh thật");
+ if(sd>=6)human.push("Nhịp câu dài ngắn tự nhiên");
+ var raw=signals.reduce(function(a,x){return a+Math.min(3,x.count)*x.weight;},0);
+ if(w<60&&signals.length===0)raw+=0;
+ if(c.generic>=2)raw+=10;
+ if(c.proof===0&&c.numbers===0&&w>=60)raw+=10;
+ var risk=Math.max(0,Math.min(100,Math.round(raw-human.length*7)));
+ var level=risk>=65?"Cao":risk>=40?"Trung bình":risk>=20?"Thấp":"Rất thấp";
+ var verdict=risk>=65?"Nhiều dấu hiệu lạm dụng AI viết: bài nghe như văn máy, thiếu chi tiết thật và giọng người viết. Nên viết lại bằng trải nghiệm/case thật trước khi đăng."
+   :risk>=40?"Có dấu hiệu AI viết khá rõ: cần thêm chi tiết thật, ý kiến cá nhân và cắt cụm khuôn mẫu để bài có hơi người."
+   :risk>=20?"Ít dấu hiệu AI: bài tương đối tự nhiên, chỉ cần rà soát vài cụm khuôn mẫu nếu có."
+   :"Không thấy dấu hiệu lạm dụng AI đáng kể: bài có chi tiết và giọng người viết.";
+ return {risk:risk,level:level,verdict:verdict,signals:signals,human:human,
+   confidence:w<50?"Thấp (bài ngắn, ít dữ liệu để kết luận)":w<120?"Trung bình":"Trung bình–cao",
+   note:"Đây là đánh giá dấu hiệu lạm dụng AI viết dựa trên văn phong, không phải kết luận chắc chắn bài do AI viết. Bài người viết trau chuốt vẫn có thể bị gắn cờ; quan trọng là bài có chi tiết thật và giọng riêng hay không."};
+}
+
 function analyzeContent(rawText,ctx,overrides,ignored){
  ctx=ctx||{};overrides=overrides||{};
  var text=(rawText||"").trim();
@@ -930,6 +1000,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var platformUx=platformReview(text,ctx,platform,c,errors,hook);
  var typeRes=typeAudit(full,ctx,c,mainType,purpose,hook,errors);
  var foundation=foundationAudit(full,ctx,c,mainType,purpose,hook);
+ var aiAbuse=aiAbuseAudit(text,c);
  /* criterion fractions */
  var errByGroup={};errors.forEach(function(e){errByGroup[e.group]=(errByGroup[e.group]||0)+1;});
  var severe=errors.filter(function(e){return e.risk==="Cao";}).length;
@@ -961,7 +1032,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  fFit=clamp01(fFit);
  var fEmotion=clamp01(0.15+c.emotion*0.13+c.questions*0.18+c.engage*0.2+c.story*0.1);
  var fCta=c.cta===0?0.05:clamp01(0.45+(c.ctaDest>0?0.25:0)+(c.objection>0?0.15:0)+(c.cta<=3?0.15:-0.1));
- var fBrand=clamp01(0.45+(c.brand>0?0.2:0)+(text.indexOf("\n")>=0?0.12:0)-errors.length*0.045-severe*0.06);
+ var fBrand=clamp01(0.45+(c.brand>0?0.2:0)+(text.indexOf("\n")>=0?0.12:0)-errors.length*0.045-severe*0.06-Math.max(0,(aiAbuse.risk-40))/200);
  var fractions=[fGoal,fInsight,fHook,fStruct,fValue,fFit,fEmotion,fCta,fBrand];
  var weights=WEIGHTS[weightType];
  var criteria=CRITERIA.map(function(name,i){return{name:name,weight:weights[i],fraction:fractions[i],points:Math.round(weights[i]*fractions[i]*10)/10};});
@@ -971,6 +1042,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  if(fInsight<0.35){total=Math.min(total,59);caps.push("Không có insight/painpoint cụ thể: trần 59 điểm.");}
  var exaggerated=errors.some(function(e){return ["Cam kết tuyệt đối","Sức khỏe / ngoại hình","Tài chính / thu nhập"].indexOf(e.group)>=0;});
  if(exaggerated){total=Math.min(total,49);caps.push("Có cam kết quá đà/gây hiểu lầm: trần 49 điểm, gắn cờ đỏ.");}
+ if(aiAbuse.risk>=75&&aiAbuse.human.length<=1){total=Math.min(total,69);caps.push("Dấu hiệu lạm dụng AI viết ở mức cao và thiếu chi tiết/giọng người thật: trần 69 điểm, chưa nên đăng/test quảng cáo.");}
  if(strict.fails>=4){total=Math.min(total,64);caps.push("Trượt "+strict.fails+"/10 cửa kiểm tra mục đích–tệp khách: trần 64 điểm.");}
  else if(strict.fails===3){total=Math.min(total,74);caps.push("Trượt 3/10 cửa kiểm tra mục đích–tệp khách: trần 74 điểm, chưa đủ test quảng cáo.");}
  if(fillerSigns>=3&&total<50&&mainType!=="Viết cho có"){/* keep type, grade will show */}
@@ -1033,11 +1105,11 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var confidence=(ctx.platform||ctx.industry||ctx.product)?"Trung bình–cao (đã có ngữ cảnh bổ sung)":"Trung bình (chấm từ content anh dán; thêm ngữ cảnh sẽ chính xác hơn)";
  return {text:text,platform:platform,age:age,mainType:mainType,weightType:weightType,ratios:ratios,formula:formula,formulaCover:formulaCover,
    hook:hook,counts:c,words:w,fillerSigns:fillerSigns,fillerReasons:fillerReasons,criteria:criteria,total:total,grade:grade,verdict:verdict,caps:caps,
-   errors:errors,purpose:purpose,strict:strict,platformUx:platformUx,typeAudit:typeRes,foundation:foundation,diagnosis:writerDiagnosis({text:text,strict:strict,typeAudit:typeRes,platformUx:platformUx,errors:errors,foundation:foundation}),strengths:strengths,issues:issues,lenses:lenses,hooks:hooks,ctas:ctas,rewrite:rewrite,metric:metric,abTest:abTest,confidence:confidence};
+   errors:errors,purpose:purpose,strict:strict,platformUx:platformUx,typeAudit:typeRes,foundation:foundation,aiAbuse:aiAbuse,diagnosis:writerDiagnosis({text:text,strict:strict,typeAudit:typeRes,platformUx:platformUx,errors:errors,foundation:foundation,aiAbuse:aiAbuse}),strengths:strengths,issues:issues,lenses:lenses,hooks:hooks,ctas:ctas,rewrite:rewrite,metric:metric,abTest:abTest,confidence:confidence};
 }
 var SAMPLE_GOOD="Chủ doanh nghiệp đang mất 2 tiếng mỗi ngày chỉ để trả lời inbox hỏi giá?\n\nTheo khảo sát nội bộ với 120 chủ hộ kinh doanh online, phần lớn khách rời đi khi chờ phản hồi quá 15 phút. Metal.AI hỗ trợ soạn sẵn câu trả lời theo đúng bảng giá của anh/chị, nhân viên chỉ cần kiểm tra và bấm gửi.\n\nGói Skills hiện là 399.000đ, có file hướng dẫn chi tiết và bảo hành kỹ thuật trọn đời. Anh/chị có thể xem demo trên chính sản phẩm của mình trước khi quyết định, không bắt buộc mua.\n\nNhắn tin cho fanpage để nhận demo miễn phí và được tư vấn đúng ngành của anh/chị.";
 var SAMPLE_BAD="Hôm nay là một ngày đẹp trời, shop xin giới thiệu sản phẩm chất lượng cao, giá cả hợp lý, phục vụ tận tâm.\n\nSản phẩm đa dạng mẫu mã, uy tín hàng đầu, hân hạnh phục vụ quý khách.\n\nQuý khách quan tâm liên hệ để biết thêm chi tiết nhé.";
-if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
+if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,aiAbuseAudit:aiAbuseAudit,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
 
 /* ---------- UI ---------- */
 if(typeof document!=="undefined"){
@@ -1188,6 +1260,17 @@ function render(r){
      '<div><b>Vì sao quan trọng:</b> '+esc(x.why)+'</div>'+
      (x.status!=="pass"?'<div><b>Cách sửa:</b> '+esc(x.fix)+'</div>':"")+'</div>';
   }).join("");
+ $("aiBox").innerHTML=
+  '<p class="kv"><b>Mức dấu hiệu lạm dụng AI:</b> '+esc(r.aiAbuse.level)+' ('+r.aiAbuse.risk+'/100) · <b>Độ tin cậy đánh giá:</b> '+esc(r.aiAbuse.confidence)+'</p>'+
+  '<p class="kv">'+esc(r.aiAbuse.verdict)+'</p>'+
+  (r.aiAbuse.signals.length?r.aiAbuse.signals.map(function(x){
+    return '<div class="issue '+(r.aiAbuse.risk>=65?"red":"amber")+'"><span class="tag '+(r.aiAbuse.risk>=65?"red":"amber")+'">Dấu hiệu AI</span><b class="t">'+esc(x.name)+' ('+x.count+')</b>'+
+     '<blockquote>'+esc(x.examples.join(" · "))+'</blockquote>'+
+     '<div><b>Vì sao đáng ngờ:</b> '+esc(x.why)+'</div>'+
+     '<div><b>Cách làm cho có hơi người:</b> '+esc(x.fix)+'</div></div>';
+  }).join(""):'<div class="issue green"><span class="tag green">Tốt</span>Không phát hiện cụm khuôn mẫu AI đáng kể.</div>')+
+  '<p class="kv"><b>Dấu hiệu người thật đối trọng:</b> '+(r.aiAbuse.human.length?esc(r.aiAbuse.human.join("; ")):"chưa thấy chi tiết thật, ý kiến cá nhân hay bằng chứng cụ thể")+'.</p>'+
+  '<p class="hint">'+esc(r.aiAbuse.note)+'</p>';
  $("diagnosisBox").innerHTML=r.diagnosis.length?r.diagnosis.map(function(g){
     return '<div class="issue '+g.level+'"><span class="tag '+g.level+'">'+(g.level==="red"?"Sửa ngay":"Nên sửa")+'</span><span class="tag">'+esc(g.group)+'</span><span class="tag amber">Tác động '+(g.impact===3?'cao':g.impact===2?'trung bình':'thấp')+'</span><b class="t">'+esc(g.title)+'</b>'+
      '<blockquote>'+esc(g.quote)+'</blockquote>'+
