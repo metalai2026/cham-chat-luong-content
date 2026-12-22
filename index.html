@@ -297,6 +297,7 @@ input[type=file]{width:100%}
       </label>
       <label style="margin-top:10px">Kịch bản / transcript lời thoại<textarea id="videoScript" rows="8" placeholder="Dán kịch bản hoặc lời thoại trong video vào đây. Ví dụ: Khách hỏi giá lúc 22h, sáng hôm sau mới trả lời thì còn khách không? ..."></textarea></label>
       <label style="margin-top:10px">Mô tả hình ảnh 3 giây đầu và chữ trên màn hình<textarea id="videoVisual" rows="3" placeholder="Ví dụ: cận mặt người thật, chữ lớn 'Mất khách vì trả lời chậm', quay màn hình inbox..."></textarea></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px"><input id="videoAutoExtract" type="checkbox" checked style="width:auto;margin-top:3px"> Tự động trích xuất nội dung khi chấm: OCR chữ trên khung hình ngay trên trình duyệt; nếu đã cấu hình API key, AI tự nghe lời thoại, điền transcript/kịch bản và đối chiếu trước khi chấm.</label>
       <div class="row">
         <button class="primary" id="btnScoreVideo" type="button">Chấm video ngay</button>
         <button id="btnUseScript" type="button">Đưa kịch bản lên ô chấm content</button>
@@ -1675,6 +1676,52 @@ function videoAudit(meta,frames,audio,scriptRes,platform,visual){
  var total=scriptRes&&scriptRes.words?Math.round(techScore*0.45+scriptRes.score*0.55):Math.round(techScore*0.8);
  return {items:items,techScore:techScore,total:total,motion:motion};
 }
+
+async function autoExtractVideo(file,frames){
+ var notes=[];
+ /* OCR chữ trên khung hình: chạy ngay trên trình duyệt, không cần API key */
+ try{
+   var T=await Promise.race([loadTesseract(),new Promise(function(_,reject){setTimeout(function(){reject(new Error("OCR tải thư viện quá lâu"));},20000);})]);
+   var lines=[];
+   var sample=(frames||[]).slice(0,4);
+   for(var i=0;i<sample.length;i++){
+     var out=await T.recognize(sample[i].src,"vie+eng");
+     var txt=(out&&out.data&&out.data.text?out.data.text:"").trim();
+     if(txt)lines.push("Khung "+fmtSec(sample[i].time)+": "+txt.replace(/\s+/g," "));
+   }
+   if(lines.length){
+     var ocrText=lines.join("\n");
+     var curVisual=$("videoVisual").value.trim();
+     if(curVisual.indexOf("Chữ OCR trên video:")<0)$("videoVisual").value=(curVisual?curVisual+"\n":"")+"Chữ OCR trên video: "+ocrText;
+     notes.push("Đã OCR chữ trên "+lines.length+" khung hình và đưa vào mô tả hình ảnh.");
+   }else notes.push("OCR không đọc được chữ rõ trên khung mẫu.");
+ }catch(e){notes.push("Chưa OCR được chữ trên video ("+(e.message||e)+").");}
+ /* ASR lời thoại: cần API key nhà cung cấp AI */
+ var cfg=aiConfig();
+ if(cfg.key&&file.size<=25*1024*1024){
+   try{
+     var endpoint=cfg.endpoint.replace(/\/chat\/completions\/?$/,"/audio/transcriptions");
+     var form=new FormData();form.append("file",file);form.append("model",cfg.asrModel||"whisper-1");form.append("language","vi");
+     var res=await fetch(endpoint,{method:"POST",headers:{"Authorization":"Bearer "+cfg.key},body:form});
+     if(!res.ok)throw new Error("Nhà cung cấp AI trả lỗi "+res.status);
+     var data=await res.json();var transcript=(data.text||"").trim();
+     if(transcript){
+       var script=$("videoScript").value.trim();
+       if(!script){$("videoScript").value=transcript;notes.push("AI đã nghe lời thoại và tự điền transcript làm kịch bản để chấm.");}
+       else{
+         var sim=textSimilarity(script,transcript);
+         notes.push("AI đã nghe lời thoại: trùng khớp kịch bản "+sim.jaccard+"%, kịch bản được nói thật khoảng "+sim.coverage+"%. Transcript: "+transcript);
+       }
+     }else notes.push("AI không nghe ra lời thoại rõ trong video.");
+   }catch(e){notes.push("Chưa nghe được lời thoại tự động ("+(e.message||e)+").");}
+ }else if(!cfg.key){
+   notes.push("Chưa cấu hình API key nên bot chưa tự nghe lời thoại được; phần kịch bản vẫn cần anh dán transcript/kịch bản, hoặc nhập API key một lần ở mục AI đọc ngữ nghĩa.");
+ }else{
+   notes.push("Video lớn hơn 25MB nên chưa gửi nghe lời thoại tự động; anh nén/cắt ngắn hơn hoặc dán transcript.");
+ }
+ $("videoAiResult").innerHTML='<div class="issue amber"><b class="t">Trích xuất nội dung tự động từ video</b>'+notes.map(function(n){return '<div>'+esc(n)+'</div>';}).join("")+'</div>';
+}
+
 async function scoreVideo(){
  var file=videoState.file||($("videoFile").files&&$("videoFile").files[0]);
  if(!file){toast("Anh chọn file video trước nhé.");return;}
@@ -1696,6 +1743,10 @@ async function scoreVideo(){
    return '<figure><img alt="Khung hình tại '+fmtSec(f.time)+'" src="'+f.src+'"><figcaption>'+fmtSec(f.time)+' · sáng '+f.brightness+'</figcaption></figure>';
  }).join("");
  var platform=$("videoPlatform").value;
+ if($("videoAutoExtract")&&$("videoAutoExtract").checked){
+   $("videoResult").innerHTML='<p class="hint">Đang tự động trích xuất nội dung: OCR chữ trên khung hình và nghe lời thoại nếu đã cấu hình API key...</p>';
+   await autoExtractVideo(file,frames);
+ }
  var scriptRes=scriptAudit($("videoScript").value,meta.duration,platform);
  var audit=videoAudit(meta,frames,audio,scriptRes,platform,$("videoVisual").value);
  var scriptText=$("videoScript").value;
