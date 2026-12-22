@@ -128,6 +128,10 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
         </label>
         <label>Mục đích content<select id="ctxGoal"><option value="">Tự nhận diện</option><option>Thu lead / đăng ký</option><option>Bán hàng trực tiếp</option><option>Giáo dục / chia sẻ kiến thức</option><option>Xây niềm tin thương hiệu</option><option>Tăng tương tác cộng đồng</option><option>Kéo traffic về website</option></select></label>
         <label>Tệp khách hàng<input id="ctxAudience" type="text" placeholder="Ví dụ: kế toán 35–44, chủ doanh nghiệp nhỏ"></label>
+        <label>Chế độ chấm<select id="ctxMode"><option value="organic">Bài organic</option><option value="ads">Quảng cáo trả phí</option></select></label>
+        <label>Mức độ nhận biết của khách<select id="ctxAwareness"><option value="">Tự nhận diện</option><option>Chưa biết vấn đề</option><option>Đã biết vấn đề</option><option>Đã biết giải pháp</option><option>Đã biết sản phẩm/thương hiệu</option><option>Sẵn sàng mua</option></select></label>
+        <label class="full">Hồ sơ thương hiệu: định vị, khác biệt, đối thủ, giọng thương hiệu<input id="ctxBrand" type="text" placeholder="Ví dụ: Metal.AI — AI agent cài sẵn cho chủ doanh nghiệp Việt, khác chatbot kịch bản ở chỗ làm tiếp việc sau inbox, giọng gần gũi thực tế"></label>
+        <label class="full">Tình huống mua / bối cảnh khách<input id="ctxSituation" type="text" placeholder="Ví dụ: khách hỏi giá ngoài giờ, cuối năm rà soát sổ sách, đang so sánh 2-3 nhà cung cấp"></label>
         <label>Ngành<input id="ctxIndustry" type="text" placeholder="Ví dụ: kế toán, mỹ phẩm, F&amp;B"></label>
         <label>Sản phẩm / dịch vụ<input id="ctxProduct" type="text" placeholder="Tên sản phẩm anh đang bán"></label>
         <label>Giá / offer<input id="ctxOffer" type="text" placeholder="Ví dụ: 399.000đ, tặng kèm..."></label>
@@ -183,6 +187,9 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
       <p class="hint">Mỗi cửa đều nêu bằng chứng trong bài, vì sao quan trọng với mục đích/tệp khách, và cách sửa cụ thể. Trượt nhiều cửa sẽ bị áp trần điểm dù câu chữ nghe hay.</p>
       <div id="strictBox"></div>
 
+      <h3>Nền tảng marketing: định vị, nhận biết, offer, creative</h3>
+      <div id="foundationBox"></div>
+
       <h3>Định hướng theo kiểu content</h3>
       <div id="typeBox"></div>
 
@@ -224,6 +231,17 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
         <button class="small" id="btnCopyResult" type="button">Sao chép kết quả chấm</button>
         <button class="small" id="btnUseRewrite" type="button">Đưa bản viết lại vào ô chấm</button>
       </div>
+
+      <h3>Nhập kết quả thật sau đăng để hiệu chỉnh điểm</h3>
+      <p class="hint">Điểm hiện tại là dự đoán trước đăng. Anh nhập kết quả thật sau 24–72 giờ, bot lưu cùng lịch sử và đối chiếu điểm dự đoán với kết quả để dần hiệu chỉnh ngưỡng 70/85 theo kênh của anh.</p>
+      <div class="ctxgrid">
+        <label>Reach / lượt xem<input id="outReach" type="number" min="0" placeholder="Ví dụ: 2500"></label>
+        <label>Comment chất lượng<input id="outComments" type="number" min="0" placeholder="Ví dụ: 18"></label>
+        <label>Inbox / lead<input id="outLeads" type="number" min="0" placeholder="Ví dụ: 6"></label>
+        <label>Chi phí hoặc doanh thu (đ)<input id="outMoney" type="number" min="0" placeholder="Ví dụ: 500000"></label>
+      </div>
+      <div class="row"><button class="small primary" id="btnSaveOutcome" type="button">Lưu kết quả thật cho bài này</button></div>
+      <div id="calibrationBox"></div>
 
       <h3>Đo lường và A/B test</h3>
       <div id="measure"></div>
@@ -575,7 +593,7 @@ var PLATFORM_RISK={
    "TikTok":[-0,"TikTok hashtag giúp khám phá, giữ 3–5 hashtag đúng chủ đề."],
    "LinkedIn":[0,"LinkedIn hợp 3–5 hashtag nghề nghiệp ở cuối bài."]}
 };
-function adjustErrorForPlatform(e,platform){
+function adjustErrorForPlatform(e,platform,mode){
  e.originalRisk=e.risk;
  var table=PLATFORM_RISK[e.group];
  e.platformNote="";
@@ -589,6 +607,12 @@ function adjustErrorForPlatform(e,platform){
    }
  }
  if(!e.platformNote)e.platformNote="Áp dụng trên "+(platform||"nền tảng đang chấm")+": mức rủi ro "+e.risk.toLowerCase()+" theo quy tắc nền tảng và tệp khách.";
+ if(mode==="ads"&&["Cam kết tuyệt đối","Sức khỏe / ngoại hình","Tài chính / thu nhập","Chạm thuộc tính cá nhân","Kêu gọi tương tác rẻ tiền","Giật gân / clickbait"].indexOf(e.group)>=0){
+   e.risk=riskName(Math.min(3,RISK_ORDER[e.risk]+1));
+   e.platformNote+=" Đang chấm chế độ quảng cáo trả phí nên mức rủi ro tăng một bậc: quảng cáo bị xét duyệt chặt hơn bài organic và còn liên quan luật quảng cáo theo ngành.";
+ }else if(mode!=="ads"&&["Kêu gọi tương tác rẻ tiền","Giật gân / clickbait"].indexOf(e.group)>=0){
+   e.platformNote+=" Đang chấm bài organic: rủi ro chính là giảm phân phối/mất niềm tin, chưa phải xét duyệt quảng cáo.";
+ }
  return e;
 }
 var PLATFORM_UI={
@@ -785,6 +809,9 @@ function writerDiagnosis(r){
  r.platformUx.items.filter(function(x){return x.status!=="pass";}).forEach(function(x){
    push("UI/UX "+r.platformUx.platform,x.status==="fail"?"red":"amber",x.name,x.evidence,x.why,x.fix);
  });
+ if(r.foundation)r.foundation.items.filter(function(x){return x.status!=="pass";}).forEach(function(x){
+   push("Nền tảng marketing",x.status==="fail"?"red":"amber",x.name,x.evidence,x.why,x.fix);
+ });
  r.errors.forEach(function(e){
    push("Từ ngữ và tuân thủ",e.risk==="Cao"?"red":"amber","“"+e.text+"” — "+e.group,e.reason,e.impact,(e.fixHow||"")+(e.replacement?" Thay bằng: “"+e.replacement+"”.":"")+" "+(e.platformNote||""));
  });
@@ -797,8 +824,66 @@ function writerDiagnosis(r){
  });
  var seen={},out=[];
  groups.forEach(function(g){var k=g.title.toLowerCase();if(!seen[k]){seen[k]=1;out.push(g);}});
- out.sort(function(a,b){var o={red:0,amber:1};return o[a.level]-o[b.level];});
+ var impactOf=function(g){
+   if(/Mục đích|Định hướng|Nền tảng/.test(g.group))return 3;
+   if(/Từ ngữ/.test(g.group)&&g.level==="red")return 3;
+   if(/UI\/UX/.test(g.group))return 2;
+   return 1;
+ };
+ out.forEach(function(g){g.impact=impactOf(g);g.priority=(g.level==="red"?2:1)*g.impact;});
+ out.sort(function(a,b){return b.priority-a.priority;});
  return out;
+}
+
+
+/* ---------- Marketing foundation audit ---------- */
+function inferAwareness(text,ctx,c){
+ if(ctx.awareness)return ctx.awareness;
+ var t=text.toLowerCase();
+ if(c.price>0&&c.cta>0&&/(đăng ký|mua|đặt hàng|để lại số|inbox)/.test(t))return "Sẵn sàng mua";
+ if(/(đã dùng|đang dùng|so sánh|khác .* ở điểm nào|chatbot|đối thủ|nhà cung cấp)/.test(t))return "Đã biết giải pháp";
+ if(c.pain>0)return "Đã biết vấn đề";
+ return "Chưa biết vấn đề";
+}
+function foundationAudit(text,ctx,c,mainType,purpose,hook){
+ var t=text.toLowerCase(),items=[];
+ var awareness=inferAwareness(text,ctx,c);
+ function add(name,status,evidence,why,fix,impact){items.push({name:name,status:status,evidence:evidence,why:why,fix:fix,impact:impact||2});}
+ var brandWords=ctx.brandProfile?wordsOf(ctx.brandProfile.toLowerCase()).filter(function(w){return w.length>=4;}):[];
+ var brandHit=brandWords.filter(function(w){return t.indexOf(w)>=0;}).length;
+ add("Định vị thương hiệu (STP + positioning)",
+   !ctx.brandProfile?"warn":(brandHit>=2?"pass":"warn"),
+   !ctx.brandProfile?"Chưa có hồ sơ thương hiệu nên bot chỉ chấm bài đứng một mình, chưa biết bài có xây đúng vị thế thương hiệu không.":"Bài chạm "+brandHit+" ý trong hồ sơ định vị anh khai.",
+   "Marketing foundation: content phải xây một vị thế rõ trong tâm trí khách, khác đối thủ ở điểm khách nhớ được.",
+   "Điền hồ sơ thương hiệu trong ngữ cảnh: bán cho ai, khác biệt gì, đối thủ chính, giọng thương hiệu; mỗi bài nhắc lại ít nhất một ý định vị.",3);
+ add("Mức độ nhận biết của khách khớp cách viết",
+   (awareness==="Chưa biết vấn đề"&&c.price>0&&c.cta>=2)?"fail":(awareness==="Sẵn sàng mua"&&c.cta===0)?"fail":"pass",
+   "Mức độ nhận biết bot dùng để chấm: "+awareness+(ctx.situation?". Tình huống mua: "+ctx.situation:"")+".",
+   "Khách chưa biết vấn đề cần được giáo dục trước khi bán; khách sẵn sàng mua cần giá, điều kiện và nút hành động ngay. Viết sai mức nhận biết là lỗi foundation phổ biến nhất.",
+   "Khách lạnh: mở bằng vấn đề/câu chuyện, CTA nhẹ. Khách ấm: so sánh, bằng chứng, demo. Khách nóng: offer, điều kiện, CTA mua/đăng ký rõ.",3);
+ add("Kinh tế của offer (neo giá, giá trị, rủi ro dài hạn)",
+   mainType!=="Chuyển đổi"&&!/Bán hàng|Thu lead/.test(purpose.goal)?"pass":((c.price>0&&(c.objection>0||/(gồm|tặng|bảo hành|hướng dẫn|cài đặt)/.test(t)))?"pass":"warn"),
+   c.price?"Bài có giá và một phần giá trị đi kèm.":"Chưa đủ thông tin để xét offer có đáng tiền và bền vững không.",
+   "Promotion mạnh nhưng không neo giá trị, không rõ gồm gì, hoặc tặng quá tay sẽ phá giá trị thương hiệu và biên lợi nhuận.",
+   "Nêu giá kèm giá trị nhận được, điểm neo so sánh thật, điều kiện quà/bảo hành; tự kiểm tra chi phí lead có chịu được bằng biên lợi nhuận không.",2);
+ add("Creative ngoài phần chữ (ảnh/video/3 giây đầu)",
+   (ctx.visual||ctx.transcript)?"warn":"fail",
+   (ctx.visual||ctx.transcript)?"Đã có mô tả hình/transcript nhưng bot chưa xem creative thật.":"Chưa có mô tả ảnh/video nên điểm chữ chưa nói hết sức mạnh content.",
+   "Trên social, creative quyết định dừng ngón tay; caption hay đi với ảnh/video yếu vẫn thua.",
+   "Bổ sung mô tả ảnh hoặc 3 giây đầu video; kiểm tra hook hình, chữ trên màn hình, mặt người thật, phụ đề và vùng an toàn.",3);
+ add("Phân phối và bối cảnh kênh",
+   ctx.platform||purpose.goal?"warn":"warn",
+   "Bài được chấm cho "+(ctx.platform||"nền tảng tự nhận diện")+" ở chế độ "+(ctx.mode==="ads"?"quảng cáo trả phí":"organic")+".",
+   "Cùng một bài đăng organic, chạy quảng cáo, đăng group hay landing page có tiêu chuẩn khác nhau; điểm không tách bối cảnh sẽ gây quyết định sai.",
+   "Chọn đúng chế độ organic/quảng cáo và nền tảng trước khi chấm; bài quảng cáo phải qua thêm cửa tuân thủ và trang đích.",2);
+ add("Đo lường kết quả và hiệu chỉnh ngưỡng điểm","warn",
+   "Ngưỡng 70/85 hiện là mốc khởi tạo, chưa hiệu chỉnh bằng kết quả thật của kênh anh.",
+   "Không nối kết quả sau đăng thì điểm chỉ là dự đoán; marketing principle là đo, học và hiệu chỉnh theo dữ liệu.",
+   "Nhập reach, comment chất lượng, inbox/lead và chi phí/doanh thu sau đăng ở mục hiệu chỉnh để bot đối chiếu điểm dự đoán với kết quả thật.",2);
+ var fails=items.filter(function(x){return x.status==="fail";}).length;
+ var warns=items.filter(function(x){return x.status==="warn";}).length;
+ var score=Math.round((items.length-fails-warns*0.5)/items.length*100);
+ return {items:items,score:score,fails:fails,warns:warns,awareness:awareness,mode:ctx.mode||"organic"};
 }
 
 function analyzeContent(rawText,ctx,overrides,ignored){
@@ -809,7 +894,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var platform=overrides.platform||detectPlatform(full,ctx);
  var age=overrides.age||detectAge(full,ctx);
  var errors=scanErrors(text,platform,ignored);
- errors.forEach(function(e){adjustErrorForPlatform(e,platform);});
+ errors.forEach(function(e){adjustErrorForPlatform(e,platform,ctx.mode||"organic");});
  var w=wordsOf(text).length, sents=sentencesOf(text);
  var hook=firstLine(text), hookWords=wordsOf(hook).length;
  var c={pain:sig(t,RE.pain),benefit:sig(t,RE.benefit),proof:sig(t,RE.proof),cta:sig(t,RE.cta),ctaDest:sig(t,RE.ctaDest),
@@ -844,6 +929,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var strict=strictAudit(full,ctx,c,purpose,errors,hook);
  var platformUx=platformReview(text,ctx,platform,c,errors,hook);
  var typeRes=typeAudit(full,ctx,c,mainType,purpose,hook,errors);
+ var foundation=foundationAudit(full,ctx,c,mainType,purpose,hook);
  /* criterion fractions */
  var errByGroup={};errors.forEach(function(e){errByGroup[e.group]=(errByGroup[e.group]||0)+1;});
  var severe=errors.filter(function(e){return e.risk==="Cao";}).length;
@@ -947,11 +1033,11 @@ function analyzeContent(rawText,ctx,overrides,ignored){
  var confidence=(ctx.platform||ctx.industry||ctx.product)?"Trung bình–cao (đã có ngữ cảnh bổ sung)":"Trung bình (chấm từ content anh dán; thêm ngữ cảnh sẽ chính xác hơn)";
  return {text:text,platform:platform,age:age,mainType:mainType,weightType:weightType,ratios:ratios,formula:formula,formulaCover:formulaCover,
    hook:hook,counts:c,words:w,fillerSigns:fillerSigns,fillerReasons:fillerReasons,criteria:criteria,total:total,grade:grade,verdict:verdict,caps:caps,
-   errors:errors,purpose:purpose,strict:strict,platformUx:platformUx,typeAudit:typeRes,diagnosis:writerDiagnosis({text:text,strict:strict,typeAudit:typeRes,platformUx:platformUx,errors:errors}),strengths:strengths,issues:issues,lenses:lenses,hooks:hooks,ctas:ctas,rewrite:rewrite,metric:metric,abTest:abTest,confidence:confidence};
+   errors:errors,purpose:purpose,strict:strict,platformUx:platformUx,typeAudit:typeRes,foundation:foundation,diagnosis:writerDiagnosis({text:text,strict:strict,typeAudit:typeRes,platformUx:platformUx,errors:errors,foundation:foundation}),strengths:strengths,issues:issues,lenses:lenses,hooks:hooks,ctas:ctas,rewrite:rewrite,metric:metric,abTest:abTest,confidence:confidence};
 }
 var SAMPLE_GOOD="Chủ doanh nghiệp đang mất 2 tiếng mỗi ngày chỉ để trả lời inbox hỏi giá?\n\nTheo khảo sát nội bộ với 120 chủ hộ kinh doanh online, phần lớn khách rời đi khi chờ phản hồi quá 15 phút. Metal.AI hỗ trợ soạn sẵn câu trả lời theo đúng bảng giá của anh/chị, nhân viên chỉ cần kiểm tra và bấm gửi.\n\nGói Skills hiện là 399.000đ, có file hướng dẫn chi tiết và bảo hành kỹ thuật trọn đời. Anh/chị có thể xem demo trên chính sản phẩm của mình trước khi quyết định, không bắt buộc mua.\n\nNhắn tin cho fanpage để nhận demo miễn phí và được tư vấn đúng ngành của anh/chị.";
 var SAMPLE_BAD="Hôm nay là một ngày đẹp trời, shop xin giới thiệu sản phẩm chất lượng cao, giá cả hợp lý, phục vụ tận tâm.\n\nSản phẩm đa dạng mẫu mã, uy tín hàng đầu, hân hạnh phục vụ quý khách.\n\nQuý khách quan tâm liên hệ để biết thêm chi tiết nhé.";
-if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
+if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
 
 /* ---------- UI ---------- */
 if(typeof document!=="undefined"){
@@ -959,7 +1045,7 @@ var $=function(id){return document.getElementById(id);};
 var state={result:null,ignored:{},activeErr:null,overrides:{}};
 var TYPE_COLORS={"Truyền thông":"#0e6fd8","Tương tác":"#0aa6a6","Chuyển đổi":"#067647","Viết cho có":"#d92d20"};
 function toast(msg){var t=$("toast");t.textContent=msg;t.classList.remove("hidden");setTimeout(function(){t.classList.add("hidden");},2200);}
-function readCtx(){return{goal:$("ctxGoal").value,audience:$("ctxAudience").value.trim(),platform:$("ctxPlatform").value,format:$("ctxFormat").value,industry:$("ctxIndustry").value.trim(),product:$("ctxProduct").value.trim(),offer:$("ctxOffer").value.trim(),age:$("ctxAge").value,funnel:$("ctxFunnel").value,formula:$("ctxFormula").value,visual:$("ctxVisual").value,transcript:$("ctxTranscript").value};}
+function readCtx(){return{mode:$("ctxMode").value,awareness:$("ctxAwareness").value,brandProfile:$("ctxBrand").value.trim(),situation:$("ctxSituation").value.trim(),goal:$("ctxGoal").value,audience:$("ctxAudience").value.trim(),platform:$("ctxPlatform").value,format:$("ctxFormat").value,industry:$("ctxIndustry").value.trim(),product:$("ctxProduct").value.trim(),offer:$("ctxOffer").value.trim(),age:$("ctxAge").value,funnel:$("ctxFunnel").value,formula:$("ctxFormula").value,visual:$("ctxVisual").value,transcript:$("ctxTranscript").value};}
 function copyText(txt,msg){
  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){toast(msg);},function(){fallbackCopy(txt,msg);});}
  else fallbackCopy(txt,msg);
@@ -968,9 +1054,23 @@ function fallbackCopy(txt,msg){var ta=document.createElement("textarea");ta.valu
 function loadHistory(){try{return JSON.parse(localStorage.getItem("chamContentHistory")||"[]");}catch(e){return[];}}
 function saveHistory(r){
  var h=loadHistory();
- var item={at:new Date().toISOString(),score:r.total,type:r.mainType,platform:r.platform,excerpt:r.text.slice(0,140)};
+ var item={at:new Date().toISOString(),score:r.total,type:r.mainType,platform:r.platform,goal:r.purpose.goal,excerpt:r.text.slice(0,140)};
  if(h.length&&h[0].excerpt===item.excerpt&&h[0].score===item.score)return;
  h.unshift(item);localStorage.setItem("chamContentHistory",JSON.stringify(h.slice(0,50)));
+}
+
+function renderCalibration(){
+ var box=$("calibrationBox");if(!box)return;
+ var h=loadHistory().filter(function(x){return x.outcome;});
+ if(!h.length){box.innerHTML='<p class="hint">Chưa có kết quả thật nào được lưu. Sau vài bài có kết quả, bot sẽ đối chiếu điểm dự đoán với reach/comment/lead thật.</p>';return;}
+ var hi=h.filter(function(x){return x.score>=70;}),lo=h.filter(function(x){return x.score<70;});
+ function avgLead(arr){return arr.length?Math.round(arr.reduce(function(a,x){return a+(x.outcome.leads||0);},0)/arr.length*10)/10:0;}
+ function avgReach(arr){return arr.length?Math.round(arr.reduce(function(a,x){return a+(x.outcome.reach||0);},0)/arr.length):0;}
+ var msg="Đã có "+h.length+" bài có kết quả thật. Nhóm điểm từ 70: "+hi.length+" bài, reach trung bình "+avgReach(hi)+", lead trung bình "+avgLead(hi)+". Nhóm dưới 70: "+lo.length+" bài, reach trung bình "+avgReach(lo)+", lead trung bình "+avgLead(lo)+".";
+ if(h.length<5)msg+=" Cần ít nhất 5 bài có kết quả thật mới nên điều chỉnh ngưỡng 70/85.";
+ else if(hi.length&&lo.length&&avgLead(hi)<=avgLead(lo))msg+=" Cảnh báo: nhóm điểm cao chưa cho lead tốt hơn nhóm điểm thấp, ngưỡng/rubric cần hiệu chỉnh lại theo kênh này.";
+ else msg+=" Điểm dự đoán đang đi cùng hướng kết quả thật; tiếp tục nhập để hiệu chỉnh chắc hơn.";
+ box.innerHTML='<p class="kv"><b>Hiệu chỉnh theo kết quả thật:</b> '+esc(msg)+'</p>';
 }
 function renderHistory(){
  var h=loadHistory(),box=$("history"),mix=$("mixStats");
@@ -1068,6 +1168,16 @@ function render(r){
      '<div><b>Vì sao quan trọng:</b> '+esc(x.why)+'</div>'+
      (x.status!=="pass"?'<div><b>Cách sửa:</b> '+esc(x.fix)+'</div>':"")+'</div>';
   }).join("");
+ $("foundationBox").innerHTML=
+  '<p class="kv"><b>Điểm nền tảng marketing:</b> '+r.foundation.score+'/100 · <b>Mức độ nhận biết:</b> '+esc(r.foundation.awareness)+' · <b>Chế độ:</b> '+(r.foundation.mode==="ads"?"Quảng cáo trả phí":"Bài organic")+'</p>'+
+  r.foundation.items.map(function(x){
+    var tag=x.status==="pass"?'<span class="tag green">Đạt</span>':x.status==="warn"?'<span class="tag amber">Cần cải thiện</span>':'<span class="tag red">Trượt</span>';
+    return '<div class="issue '+(x.status==="pass"?"green":x.status==="warn"?"amber":"red")+'">'+tag+'<b class="t">'+esc(x.name)+'</b>'+
+     '<div><b>Bằng chứng:</b> '+esc(x.evidence)+'</div>'+
+     '<div><b>Vì sao quan trọng:</b> '+esc(x.why)+'</div>'+
+     (x.status!=="pass"?'<div><b>Cách sửa:</b> '+esc(x.fix)+'</div>':"")+'</div>';
+  }).join("");
+ renderCalibration();
  $("typeBox").innerHTML=
   '<p class="kv"><b>Kiểu content chính:</b> '+esc(r.typeAudit.type)+' · <b>Điểm định hướng:</b> '+r.typeAudit.score+'/100</p>'+
   '<p class="kv">'+esc(r.typeAudit.orientation)+'</p>'+
@@ -1079,7 +1189,7 @@ function render(r){
      (x.status!=="pass"?'<div><b>Cách sửa:</b> '+esc(x.fix)+'</div>':"")+'</div>';
   }).join("");
  $("diagnosisBox").innerHTML=r.diagnosis.length?r.diagnosis.map(function(g){
-    return '<div class="issue '+g.level+'"><span class="tag '+g.level+'">'+(g.level==="red"?"Sửa ngay":"Nên sửa")+'</span><span class="tag">'+esc(g.group)+'</span><b class="t">'+esc(g.title)+'</b>'+
+    return '<div class="issue '+g.level+'"><span class="tag '+g.level+'">'+(g.level==="red"?"Sửa ngay":"Nên sửa")+'</span><span class="tag">'+esc(g.group)+'</span><span class="tag amber">Tác động '+(g.impact===3?'cao':g.impact===2?'trung bình':'thấp')+'</span><b class="t">'+esc(g.title)+'</b>'+
      '<blockquote>'+esc(g.quote)+'</blockquote>'+
      '<div><b>Vấn đề này hại gì:</b> '+esc(g.why)+'</div>'+
      '<div><b>Người viết cần sửa:</b> '+esc(g.fix)+'</div></div>';
@@ -1144,6 +1254,15 @@ $("btnCopyResult").addEventListener("click",function(){
  copyText("Điểm: "+r.total+"/100 ("+r.grade+")\nMục đích: "+r.purpose.goal+"\nTệp khách: "+r.purpose.audience+"\n10 cửa mục đích: trượt "+r.strict.fails+", cần cải thiện "+r.strict.warns+"\nDạng: "+r.mainType+"\nKết luận: "+r.verdict+"\nVấn đề: "+r.issues.map(function(x){return x.title;}).join("; ")+"\nLỗi bôi đỏ: "+r.errors.length,"Đã sao chép kết quả chấm.");
 });
 $("btnUseRewrite").addEventListener("click",function(){if(state.result){$("content").value=state.result.rewrite;state.ignored={};score(true);}});
+$("btnSaveOutcome").addEventListener("click",function(){
+ if(!state.result){toast("Anh chấm một bài trước nhé.");return;}
+ var outcome={reach:Number($("outReach").value||0),comments:Number($("outComments").value||0),leads:Number($("outLeads").value||0),money:Number($("outMoney").value||0),at:new Date().toISOString()};
+ var h=loadHistory(),excerpt=state.result.text.slice(0,140),found=false;
+ for(var i=0;i<h.length;i++){if(h[i].excerpt===excerpt){h[i].outcome=outcome;found=true;break;}}
+ if(!found)h.unshift({at:new Date().toISOString(),score:state.result.total,type:state.result.mainType,platform:state.result.platform,goal:state.result.purpose.goal,excerpt:excerpt,outcome:outcome});
+ localStorage.setItem("chamContentHistory",JSON.stringify(h.slice(0,50)));
+ renderHistory();renderCalibration();toast("Đã lưu kết quả thật để hiệu chỉnh điểm.");
+});
 $("btnClearHistory").addEventListener("click",function(){localStorage.removeItem("chamContentHistory");renderHistory();toast("Đã xóa lịch sử.");});
 renderHistory();
 }
