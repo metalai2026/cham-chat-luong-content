@@ -359,7 +359,7 @@ var ERROR_EXPLAIN={
  "Kêu gọi tương tác rẻ tiền":{impact:"Facebook/Instagram/TikTok giảm phân phối bài đổi like/share lấy quà; tương tác thu về cũng không phải khách thật.",fixHow:"Hỏi một câu đúng trải nghiệm của tệp khách để họ tự muốn trả lời.",exception:"Minigame có thể lệ rõ ràng thì khác, nhưng vẫn không nên đổi share lấy quà."},
  "Văn AI sáo rỗng":{impact:"Cụm sáo rỗng làm bài giống hàng nghìn bài AI khác, khách không nhớ thương hiệu và không thấy người thật đứng sau.",fixHow:"Thay bằng chi tiết thật của ngành/khách hàng: tình huống, con số, câu nói thật.",exception:"Không cần giữ; xóa đi bài thường rõ hơn."},
  "Chính tả":{impact:"Lỗi chính tả làm khách lớn tuổi đánh giá thấp độ cẩn thận của người bán, nhất là ngành cần chính xác như kế toán/tài chính.",fixHow:"Sửa theo gợi ý và đọc lại toàn bài một lượt trước khi đăng.",exception:"Tên riêng/thương hiệu viết khác chuẩn thì giữ nguyên."},
- "Trình bày":{impact:"Trình bày khó đọc khiến khách bỏ bài giữa chừng, đặc biệt trên điện thoại và với tệp lớn tuổi.",fixHow:"Tách câu dài, bỏ lặp từ, chỉ viết hoa tiêu đề/điểm nhấn thật sự cần thiết.",exception:"Tiêu đề hoặc dòng hook viết hoa để nhấn mạnh là chấp nhận được; bot không bắt lỗi các dòng tiêu đề ngắn."},
+ "Trình bày":{impact:"Trình bày khó đọc khiến khách bỏ bài giữa chừng, đặc biệt trên điện thoại và với tệp lớn tuổi.",fixHow:"Tách câu dài, bỏ lặp từ và trình bày dễ đọc trên điện thoại.",exception:"Viết in hoa cả câu hook/tiêu đề để làm nổi bật và nhấn mạnh ý là lựa chọn trình bày hợp lệ, không phải lỗi và không bị trừ điểm."},
  "Spam":{impact:"Nhiều hashtag/link trông giống spam, loãng chủ đề và có thể bị giảm phân phối.",fixHow:"Giữ tối đa 5 hashtag đúng chủ đề và 1–2 link quan trọng nhất.",exception:"Bài website dài có nhiều liên kết nội bộ có chủ đích thì khác bài social."},
  "Nhồi từ khóa website":{impact:"Nhồi từ khóa làm bài khó đọc và bị Google đánh giá chất lượng thấp.",fixHow:"Viết tự nhiên cho người đọc, dùng từ đồng nghĩa và trả lời thẳng ý định tìm kiếm.",exception:"Thuật ngữ chuyên ngành buộc phải lặp thì giữ, nhưng vẫn cần câu văn tự nhiên."}
 };
@@ -380,18 +380,7 @@ function scanErrors(text,platform,ignored){
  /* repeated words */
  var repRe=/(?<![\p{L}\p{N}])([\p{L}]{2,})[ \t]+\1(?![\p{L}\p{N}])/giu,rm;
  while((rm=repRe.exec(text))!==null){found.push({ruleId:"repeated",group:"Trình bày",risk:"Thấp",start:rm.index,end:rm.index+rm[0].length,text:rm[0],reason:"Lặp từ liên tiếp, đọc vấp và trông thiếu biên tập.",replacement:rm[1],safe:true,platform:platform||"mọi nền tảng"});}
- /* all-caps: title/hook lines in caps are intentional emphasis, NOT an error.
-    Only flag long caps runs inside a mixed-case body paragraph (shouting). */
- var capRe=/(?<![\p{L}])(?:[\p{Lu}]{2,}[ \t]+){4,}[\p{Lu}]{2,}(?![\p{L}])/gu,cm;
- while((cm=capRe.exec(text))!==null){
-   var lineStart=text.lastIndexOf("\n",cm.index)+1;
-   var lineEnd=text.indexOf("\n",cm.index);if(lineEnd<0)lineEnd=text.length;
-   var line=text.slice(lineStart,lineEnd);
-   var letters=line.match(/\p{L}/gu)||[],uppers=line.match(/\p{Lu}/gu)||[];
-   var isTitleLine=letters.length>0&&(uppers.length/letters.length)>0.7&&wordsOf(line).length<=14;
-   if(isTitleLine)continue;
-   found.push({ruleId:"allcaps",group:"Trình bày",risk:"Thấp",start:cm.index,end:cm.index+cm[0].length,text:cm[0],reason:"Đoạn thân bài viết hoa toàn bộ nhiều từ liên tiếp: khách đọc như đang bị quát, khó đọc trên điện thoại và trông giống bài spam bán hàng. Lưu ý: tiêu đề/dòng hook viết hoa để nhấn mạnh thì không phải lỗi, bot chỉ bắt đoạn thân bài.",replacement:cm[0].toLowerCase().replace(/^./,function(c){return c.toUpperCase();}),safe:false,platform:platform||"mọi nền tảng"});
- }
+ /* Viết in hoa cả câu hook/tiêu đề/điểm nhấn là nhấn mạnh có chủ đích: không bôi đỏ, không trừ điểm. */
  /* Câu dài không bôi đỏ cả câu: chỉ báo trong Bản đồ vấn đề cho người viết. */
  /* hashtag / link spam */
  var tags=text.match(/#[\p{L}\p{N}_]+/gu)||[];
