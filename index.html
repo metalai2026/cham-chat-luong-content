@@ -97,6 +97,16 @@ mark.err.active{background:#ffc9c2;outline:2px solid var(--red)}
 footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
 .hidden{display:none!important}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 18px;border-radius:999px;font-weight:600;box-shadow:var(--shadow);z-index:50}
+
+.video-grid{display:grid;grid-template-columns:minmax(220px,340px) 1fr;gap:18px}
+@media(max-width:820px){.video-grid{grid-template-columns:1fr}}
+.video-wrap{position:relative;background:#0b1220;border-radius:14px;overflow:hidden}
+.video-wrap video{width:100%;display:block;max-height:560px;background:#000}
+.safezone{position:absolute;inset:12% 14% 22% 6%;border:2px dashed rgba(255,255,255,.75);border-radius:10px;pointer-events:none}
+.safezone span{position:absolute;top:6px;left:8px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 7px;border-radius:20px}
+.frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
+.frames figure{margin:0}.frames img{width:100%;border-radius:8px;display:block}.frames figcaption{font-size:11px;color:#5b6b7f;text-align:center;margin-top:3px}
+input[type=file]{width:100%}
 </style>
 </head>
 <body>
@@ -251,6 +261,33 @@ footer{color:var(--muted);font-size:13px;text-align:center;margin-top:26px}
     </div>
   </section>
 </div>
+
+<section class="card" style="margin-top:18px" aria-label="Chấm điểm video">
+  <h2>3. Chấm điểm video và kiểm tra kịch bản</h2>
+  <p class="hint">Tải video lên để bot kiểm tra khung hình, thời lượng, độ phân giải, chuyển động, âm thanh và kịch bản/lời thoại. Video được xử lý ngay trên trình duyệt của anh, không gửi lên máy chủ. Dán kịch bản hoặc transcript để bot đối chiếu hook 3 giây đầu, nhịp nói, painpoint, bằng chứng, offer và CTA đã chuẩn chưa.</p>
+  <div class="video-grid">
+    <div>
+      <label>File video<input id="videoFile" type="file" accept="video/*"></label>
+      <div class="video-wrap" style="margin-top:10px">
+        <video id="videoPreview" controls playsinline preload="metadata"></video>
+        <div class="safezone"><span>Vùng an toàn chữ</span></div>
+      </div>
+      <div class="frames" id="videoFrames"></div>
+    </div>
+    <div>
+      <label>Nền tảng đăng video
+        <select id="videoPlatform"><option>Facebook</option><option>TikTok</option><option>Instagram/Reels</option><option>YouTube/Shorts</option><option>Zalo</option><option>Website/Blog</option><option>Landing page</option></select>
+      </label>
+      <label style="margin-top:10px">Kịch bản / transcript lời thoại<textarea id="videoScript" rows="8" placeholder="Dán kịch bản hoặc lời thoại trong video vào đây. Ví dụ: Khách hỏi giá lúc 22h, sáng hôm sau mới trả lời thì còn khách không? ..."></textarea></label>
+      <label style="margin-top:10px">Mô tả hình ảnh 3 giây đầu và chữ trên màn hình<textarea id="videoVisual" rows="3" placeholder="Ví dụ: cận mặt người thật, chữ lớn 'Mất khách vì trả lời chậm', quay màn hình inbox..."></textarea></label>
+      <div class="row">
+        <button class="primary" id="btnScoreVideo" type="button">Chấm video ngay</button>
+        <button id="btnUseScript" type="button">Đưa kịch bản lên ô chấm content</button>
+      </div>
+      <div id="videoResult"><p class="hint">Chưa có video. Anh chọn file video, dán kịch bản nếu có, rồi bấm “Chấm video ngay”.</p></div>
+    </div>
+  </div>
+</section>
 
 <section class="card" style="margin-top:18px" aria-label="Lịch sử và tỷ lệ mix">
   <h2>Lịch sử chấm và tỷ lệ mix content</h2>
@@ -956,6 +993,67 @@ function aiAbuseAudit(text,c){
    note:"Đây là đánh giá dấu hiệu lạm dụng AI viết dựa trên văn phong, không phải kết luận chắc chắn bài do AI viết. Bài người viết trau chuốt vẫn có thể bị gắn cờ; quan trọng là bài có chi tiết thật và giọng riêng hay không."};
 }
 
+
+/* ---------- Video + script audit ---------- */
+function scriptAudit(script,duration,platform){
+ var text=(script||"").trim();
+ var items=[];
+ function add(name,status,evidence,why,fix){items.push({name:name,status:status,evidence:evidence,why:why,fix:fix});}
+ if(!text){
+  add("Kịch bản/transcript","fail","Chưa có kịch bản hoặc transcript để đối chiếu lời thoại.",
+   "Không có kịch bản, bot chỉ chấm được kỹ thuật video, chưa kiểm tra được content và lời thoại đã chuẩn chưa.",
+   "Dán kịch bản gốc hoặc transcript lời thoại vào ô bên cạnh rồi chấm lại.");
+  return {items:items,score:0,words:0,wpm:0,aiRisk:null,errors:[]};
+ }
+ var w=wordsOf(text).length;
+ var wpm=duration>0?Math.round(w/(duration/60)):0;
+ var hookWords=wordsOf(text).slice(0,14).join(" ");
+ var t=text.toLowerCase();
+ var c={pain:sig(t,RE.pain),benefit:sig(t,RE.benefit),proof:sig(t,RE.proof),cta:sig(t,RE.cta),offer:sig(t,RE.offer),price:sig(t,RE.price)};
+ add("Hook 3 giây đầu trong kịch bản",
+   (sig(hookWords.toLowerCase(),RE.pain)>0||/\?|\d/.test(hookWords))?"pass":"warn",
+   "Khoảng 14 từ đầu: “"+hookWords+"”",
+   "Khách quyết định lướt hay ở lại trong 3 giây đầu; hook phải chạm painpoint, câu hỏi hoặc con số ngay câu đầu.",
+   "Đưa painpoint/câu hỏi/con số lên câu đầu tiên, bỏ phần chào hỏi và dẫn dắt dài.");
+ add("Nhịp nói theo thời lượng video",
+   !duration?"warn":(wpm>=110&&wpm<=190)?"pass":"warn",
+   duration?("Kịch bản "+w+" từ, video "+Math.round(duration)+" giây, nhịp khoảng "+wpm+" từ/phút."):"Chưa có thời lượng video để tính nhịp nói.",
+   "Nói quá chậm làm khách thoát, nói quá nhanh khách 45–65 tuổi nghe không kịp và phụ đề chạy không theo.",
+   "Nhịp dễ nghe thường khoảng 130–170 từ/phút; cắt chữ thừa hoặc kéo dài cảnh minh họa nếu lệch nhiều.");
+ add("Painpoint và lợi ích trong lời thoại",c.pain>0&&c.benefit>0?"pass":c.pain>0||c.benefit>0?"warn":"fail",
+   "Painpoint: "+c.pain+" tín hiệu, lợi ích/giải pháp: "+c.benefit+" tín hiệu.",
+   "Kịch bản video phải đi từ vấn đề của khách tới lợi ích cụ thể, không chỉ giới thiệu tính năng.",
+   "Mở bằng tình huống đau của khách, sau đó nói rõ giải pháp giúp được gì, đo được ra sao.");
+ add("Bằng chứng hoặc minh họa thật",c.proof>0?"pass":"warn",
+   c.proof?"Có "+c.proof+" tín hiệu bằng chứng/demo.":"Chưa thấy demo, case, số liệu hoặc minh họa thật trong kịch bản.",
+   "Video là định dạng chứng minh tốt nhất; nói mà không cho xem thì mất lợi thế của video.",
+   "Chèn cảnh quay màn hình, sản phẩm thật, khách thật hoặc số liệu có nguồn vào giữa video.");
+ add("Offer/promotion nếu video chuyển đổi",c.price>0||c.offer>0?"pass":"warn",
+   c.price?"Kịch bản có giá.":"Kịch bản chưa nêu giá/offer; nếu video chỉ truyền thông/tương tác thì chấp nhận được.",
+   "Video chuyển đổi thiếu offer làm khách xem xong không biết bước mua/đăng ký có lợi gì.",
+   "Nếu mục đích chuyển đổi, nêu giá/gói gồm gì/quà/điều kiện trước CTA cuối video.");
+ var ctaIndex=Math.max(t.lastIndexOf("comment"),t.lastIndexOf("bình luận"),t.lastIndexOf("inbox"),t.lastIndexOf("nhắn tin"),t.lastIndexOf("đăng ký"),t.lastIndexOf("để lại"));
+ add("CTA cuối video rõ ràng",c.cta>0&&(ctaIndex<0||ctaIndex>t.length*0.45)?"pass":c.cta>0?"warn":"fail",
+   c.cta?"Kịch bản có CTA.":"Kịch bản chưa có lời kêu gọi hành động.",
+   "CTA phải nằm sau khi khách đã hiểu lợi ích và nói rõ comment gì, nhắn đâu, nhận được gì.",
+   "Kết video bằng một CTA duy nhất, đọc chậm và hiện chữ CTA trên màn hình.");
+ var ai=aiAbuseAudit(text,{numbers:sig(t,RE.number),proof:c.proof,generic:sig(t,RE.generic)});
+ add("Lời thoại có bị lạm dụng AI viết không",ai.risk>=65?"fail":ai.risk>=40?"warn":"pass",
+   "Dấu hiệu lạm dụng AI: "+ai.level+" ("+ai.risk+"/100). "+(ai.signals.length?"Dấu hiệu: "+ai.signals.map(function(x){return x.name;}).join(", ")+".":"Không thấy cụm khuôn mẫu đáng kể."),
+   "Lời thoại nghe như văn máy làm video mất niềm tin, nhất là video người thật nói.",
+   "Viết lại bằng câu nói thật, chi tiết thật, ý kiến cá nhân; đọc thành tiếng và cắt cụm sáo rỗng.");
+ var errors=scanErrors(text,platform||"Facebook",{});
+ errors.forEach(function(e){adjustErrorForPlatform(e,platform||"Facebook","organic");});
+ add("Từ ngữ hạn chế trong kịch bản",errors.some(function(e){return e.risk==="Cao";})?"fail":errors.length?"warn":"pass",
+   errors.length?("Có "+errors.length+" từ/cụm cần rà soát: "+errors.slice(0,5).map(function(e){return "“"+e.text+"”";}).join(", ")+"."):"Không phát hiện từ/cụm rủi ro trong kịch bản.",
+   "Lời thoại và chữ trên video cũng bị nền tảng soi như caption, nhất là khi chạy quảng cáo.",
+   "Thay các cụm rủi ro bằng cách diễn đạt tuân thủ hơn trước khi quay/đăng.");
+ var fails=items.filter(function(x){return x.status==="fail";}).length;
+ var warns=items.filter(function(x){return x.status==="warn";}).length;
+ var score=Math.round((items.length-fails-warns*0.5)/items.length*100);
+ return {items:items,score:score,words:w,wpm:wpm,aiRisk:ai.risk,errors:errors};
+}
+
 function analyzeContent(rawText,ctx,overrides,ignored){
  ctx=ctx||{};overrides=overrides||{};
  var text=(rawText||"").trim();
@@ -1109,7 +1207,7 @@ function analyzeContent(rawText,ctx,overrides,ignored){
 }
 var SAMPLE_GOOD="Chủ doanh nghiệp đang mất 2 tiếng mỗi ngày chỉ để trả lời inbox hỏi giá?\n\nTheo khảo sát nội bộ với 120 chủ hộ kinh doanh online, phần lớn khách rời đi khi chờ phản hồi quá 15 phút. Metal.AI hỗ trợ soạn sẵn câu trả lời theo đúng bảng giá của anh/chị, nhân viên chỉ cần kiểm tra và bấm gửi.\n\nGói Skills hiện là 399.000đ, có file hướng dẫn chi tiết và bảo hành kỹ thuật trọn đời. Anh/chị có thể xem demo trên chính sản phẩm của mình trước khi quyết định, không bắt buộc mua.\n\nNhắn tin cho fanpage để nhận demo miễn phí và được tư vấn đúng ngành của anh/chị.";
 var SAMPLE_BAD="Hôm nay là một ngày đẹp trời, shop xin giới thiệu sản phẩm chất lượng cao, giá cả hợp lý, phục vụ tận tâm.\n\nSản phẩm đa dạng mẫu mã, uy tín hàng đầu, hân hạnh phục vụ quý khách.\n\nQuý khách quan tâm liên hệ để biết thêm chi tiết nhé.";
-if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,aiAbuseAudit:aiAbuseAudit,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
+if(typeof module!=="undefined"&&module.exports){module.exports={analyzeContent:analyzeContent,scanErrors:scanErrors,inferPurpose:inferPurpose,strictAudit:strictAudit,platformReview:platformReview,adjustErrorForPlatform:adjustErrorForPlatform,typeAudit:typeAudit,writerDiagnosis:writerDiagnosis,foundationAudit:foundationAudit,inferAwareness:inferAwareness,aiAbuseAudit:aiAbuseAudit,scriptAudit:scriptAudit,SAMPLE_GOOD:SAMPLE_GOOD,SAMPLE_BAD:SAMPLE_BAD,WEIGHTS:WEIGHTS};}
 
 /* ---------- UI ---------- */
 if(typeof document!=="undefined"){
@@ -1347,6 +1445,183 @@ $("btnSaveOutcome").addEventListener("click",function(){
  renderHistory();renderCalibration();toast("Đã lưu kết quả thật để hiệu chỉnh điểm.");
 });
 $("btnClearHistory").addEventListener("click",function(){localStorage.removeItem("chamContentHistory");renderHistory();toast("Đã xóa lịch sử.");});
+
+/* ---------- Browser-side video analysis (local only, no upload) ---------- */
+var videoState={file:null,url:"",meta:null,frames:[],audio:null};
+function fmtSec(x){x=Math.max(0,Math.round(x||0));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0");}
+function seekVideo(video,time){
+ return new Promise(function(resolve){
+   var done=false;
+   function finish(){if(!done){done=true;video.removeEventListener("seeked",finish);resolve();}}
+   video.addEventListener("seeked",finish);
+   try{video.currentTime=Math.min(Math.max(0,time),Math.max(0,(video.duration||0)-0.05));}catch(e){finish();}
+   setTimeout(finish,2500);
+ });
+}
+function frameStats(canvas){
+ var ctx=canvas.getContext("2d",{willReadFrequently:true});
+ var data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+ var sum=0,sumSq=0,n=0,gray=[];
+ for(var i=0;i<data.length;i+=16){
+   var g=0.299*data[i]+0.587*data[i+1]+0.114*data[i+2];
+   gray.push(g);sum+=g;sumSq+=g*g;n++;
+ }
+ var mean=sum/Math.max(1,n);
+ var sd=Math.sqrt(Math.max(0,sumSq/Math.max(1,n)-mean*mean));
+ return {brightness:Math.round(mean),contrast:Math.round(sd),gray:gray};
+}
+async function sampleFrames(video){
+ var duration=video.duration||0;
+ var times=[0.4,Math.min(3,duration*0.15),duration*0.3,duration*0.55,duration*0.8,Math.max(0,duration-0.6)]
+   .filter(function(x,i,a){return x>=0&&x<duration&&a.indexOf(x)===i;});
+ var frames=[],prev=null;
+ for(var i=0;i<times.length;i++){
+   await seekVideo(video,times[i]);
+   var canvas=document.createElement("canvas");
+   var scale=180/Math.max(1,video.videoWidth);
+   canvas.width=180;canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+   canvas.getContext("2d").drawImage(video,0,0,canvas.width,canvas.height);
+   var st=frameStats(canvas),diff=0;
+   if(prev&&prev.length===st.gray.length){
+     var d=0;for(var j=0;j<st.gray.length;j++)d+=Math.abs(st.gray[j]-prev[j]);
+     diff=Math.round(d/Math.max(1,st.gray.length));
+   }
+   prev=st.gray;
+   frames.push({time:times[i],src:canvas.toDataURL("image/jpeg",0.72),brightness:st.brightness,contrast:st.contrast,diff:diff});
+ }
+ return frames;
+}
+async function analyzeAudio(file){
+ try{
+   var buf=await file.arrayBuffer();
+   var AC=window.AudioContext||window.webkitAudioContext;
+   if(!AC)return null;
+   var ctx=new AC();
+   var audio=await ctx.decodeAudioData(buf.slice(0));
+   var ch=audio.getChannelData(0),step=Math.max(1,Math.floor(audio.sampleRate/20));
+   var sum=0,peak=0,n=0,silent=0,totalSeg=0;
+   for(var i=0;i<ch.length;i+=step){var v=Math.abs(ch[i]);sum+=v*v;peak=Math.max(peak,v);n++;}
+   var seg=Math.floor(audio.sampleRate*0.5);
+   for(var s0=0;s0<ch.length;s0+=seg){
+     var ss=0,cnt=0;
+     for(var k=s0;k<Math.min(ch.length,s0+seg);k+=step){ss+=ch[k]*ch[k];cnt++;}
+     totalSeg++;if(Math.sqrt(ss/Math.max(1,cnt))<0.01)silent++;
+   }
+   if(ctx.close)ctx.close();
+   return {rms:Math.sqrt(sum/Math.max(1,n)),peak:peak,silenceRatio:totalSeg?silent/totalSeg:0,channels:audio.numberOfChannels,sampleRate:audio.sampleRate};
+ }catch(e){return null;}
+}
+function videoAudit(meta,frames,audio,scriptRes,platform,visual){
+ var items=[];
+ function add(name,status,evidence,why,fix){items.push({name:name,status:status,evidence:evidence,why:why,fix:fix});}
+ var vertical=meta.height>meta.width;
+ var ratio=meta.width/Math.max(1,meta.height);
+ var shortPlatform=/TikTok|Reels|Shorts|Facebook/.test(platform);
+ add("Khung hình và tỷ lệ",
+   shortPlatform?(vertical&&ratio>0.45&&ratio<0.65?"pass":"warn"):"pass",
+   "Video "+meta.width+"x"+meta.height+", tỷ lệ "+ratio.toFixed(2)+(vertical?" (dọc)":" (ngang/vuông)")+".",
+   "Video ngắn trên điện thoại cần khung dọc 9:16 để chiếm màn hình và giữ chân khách.",
+   "Xuất video dọc 1080x1920 cho TikTok/Reels/Shorts/Facebook; tránh viền đen hai bên.");
+ add("Độ phân giải",
+   meta.width>=720&&meta.height>=1280?"pass":meta.width>=540?"warn":"fail",
+   "Độ phân giải "+meta.width+"x"+meta.height+".",
+   "Video mờ làm chữ phụ đề khó đọc và giảm cảm giác chuyên nghiệp, nhất là khi chạy quảng cáo.",
+   "Xuất tối thiểu 720x1280, ưu tiên 1080x1920; tránh nén qua nhiều ứng dụng.");
+ add("Thời lượng theo nền tảng",
+   meta.duration>=7&&meta.duration<=90?"pass":meta.duration<=180?"warn":"warn",
+   "Thời lượng "+fmtSec(meta.duration)+" ("+Math.round(meta.duration)+" giây).",
+   "Video quá ngắn chưa đủ chứng minh, quá dài mà không có điểm giữ chân sẽ rớt tỷ lệ xem hết.",
+   "Video bán hàng/chia sẻ thường nên gọn 20–60 giây; dài hơn phải có móc giữ chân mỗi 5–7 giây.");
+ var dark=frames.filter(function(f){return f.brightness<35;}).length;
+ var flat=frames.filter(function(f){return f.contrast<22;}).length;
+ add("Ánh sáng và độ tương phản khung hình",
+   dark===0&&flat<=1?"pass":dark<=1?"warn":"fail",
+   "Lấy mẫu "+frames.length+" khung hình: "+dark+" khung tối, "+flat+" khung tương phản thấp.",
+   "Khung tối/mờ làm khách không thấy sản phẩm, mặt người và chữ trên màn hình.",
+   "Quay nơi sáng đều, tránh ngược sáng; tăng tương phản và kiểm tra trên điện thoại ngoài trời.");
+ var motion=frames.length>1?frames.slice(1).reduce(function(a,f){return a+f.diff;},0)/(frames.length-1):0;
+ add("Chuyển động và đổi cảnh",
+   motion>=7?"pass":motion>=3.5?"warn":"fail",
+   "Mức thay đổi hình ảnh trung bình giữa các khung mẫu: "+motion.toFixed(1)+".",
+   "Video đứng yên một cảnh quá lâu làm khách lướt; chuyển động, đổi góc và minh họa giúp giữ chân.",
+   "Đổi cảnh/zoom nhẹ/chèn màn hình minh họa mỗi 3–5 giây; tránh chỉ zoom ảnh tĩnh suốt video.");
+ if(audio){
+   add("Âm thanh và độ rõ tiếng",
+     audio.rms>=0.04&&audio.silenceRatio<0.35?"pass":audio.rms>=0.015?"warn":"fail",
+     "Âm lượng trung bình RMS "+audio.rms.toFixed(3)+", đỉnh "+audio.peak.toFixed(2)+", khoảng lặng "+Math.round(audio.silenceRatio*100)+"% thời lượng.",
+     "Tiếng nhỏ, rè hoặc lặng dài làm khách bỏ video dù kịch bản hay; nhiều khách xem không tiếng nên vẫn cần phụ đề.",
+     "Chuẩn hóa âm lượng giọng nói rõ trên loa điện thoại, cắt khoảng lặng dài, nhạc nền không át tiếng nói.");
+ }else{
+   add("Âm thanh và độ rõ tiếng","warn","Trình duyệt không đọc được track âm thanh của file này để đo tự động.",
+     "Chưa kiểm chứng được tiếng nói/nhạc nền có rõ trên loa điện thoại không.",
+     "Nghe lại trên loa điện thoại ở mức âm lượng thường; nếu video không tiếng, bổ sung phụ đề và chữ hook.");
+ }
+ add("Chữ trên màn hình, phụ đề và vùng an toàn",
+   visual&&visual.trim().length>=15?"warn":"fail",
+   visual&&visual.trim().length>=15?"Đã có mô tả hình/chữ 3 giây đầu để đối chiếu; bot chưa OCR chữ thật trong video.":"Chưa có mô tả chữ trên màn hình/phụ đề.",
+   "Chữ bị caption, nút CTA và cột icon phải che là lỗi UI/UX video phổ biến nhất; phụ đề giúp khách xem không tiếng.",
+   "Giữ chữ hook trong vùng an toàn nét đứt ở khung xem trước, phụ đề trắng đậm nền mờ, tránh đáy và cột icon phải.");
+ var fails=items.filter(function(x){return x.status==="fail";}).length;
+ var warns=items.filter(function(x){return x.status==="warn";}).length;
+ var techScore=Math.round((items.length-fails-warns*0.5)/items.length*100);
+ var total=scriptRes&&scriptRes.words?Math.round(techScore*0.45+scriptRes.score*0.55):Math.round(techScore*0.8);
+ return {items:items,techScore:techScore,total:total,motion:motion};
+}
+async function scoreVideo(){
+ var file=videoState.file||($("videoFile").files&&$("videoFile").files[0]);
+ if(!file){toast("Anh chọn file video trước nhé.");return;}
+ var video=$("videoPreview");
+ $("videoResult").innerHTML='<p class="hint">Đang đọc video, lấy khung hình mẫu và đo âm thanh ngay trên trình duyệt...</p>';
+ if(!videoState.url||videoState.file!==file){
+   if(videoState.url)URL.revokeObjectURL(videoState.url);
+   videoState.file=file;videoState.url=URL.createObjectURL(file);video.src=videoState.url;
+ }
+ await new Promise(function(resolve){
+   if(video.readyState>=1&&video.duration)resolve();
+   else{video.addEventListener("loadedmetadata",resolve,{once:true});setTimeout(resolve,4000);}
+ });
+ var meta={width:video.videoWidth||0,height:video.videoHeight||0,duration:video.duration||0,size:file.size,name:file.name};
+ var frames=await sampleFrames(video);
+ var audio=await analyzeAudio(file);
+ videoState.meta=meta;videoState.frames=frames;videoState.audio=audio;
+ $("videoFrames").innerHTML=frames.map(function(f){
+   return '<figure><img alt="Khung hình tại '+fmtSec(f.time)+'" src="'+f.src+'"><figcaption>'+fmtSec(f.time)+' · sáng '+f.brightness+'</figcaption></figure>';
+ }).join("");
+ var platform=$("videoPlatform").value;
+ var scriptRes=scriptAudit($("videoScript").value,meta.duration,platform);
+ var audit=videoAudit(meta,frames,audio,scriptRes,platform,$("videoVisual").value);
+ function renderItems(list){
+   return list.map(function(x){
+     var tag=x.status==="pass"?'<span class="tag green">Đạt</span>':x.status==="warn"?'<span class="tag amber">Cần cải thiện</span>':'<span class="tag red">Trượt</span>';
+     return '<div class="issue '+(x.status==="pass"?"green":x.status==="warn"?"amber":"red")+'">'+tag+'<b class="t">'+esc(x.name)+'</b>'+
+      '<div><b>Bằng chứng:</b> '+esc(x.evidence)+'</div>'+
+      '<div><b>Vì sao quan trọng:</b> '+esc(x.why)+'</div>'+
+      (x.status!=="pass"?'<div><b>Cách sửa:</b> '+esc(x.fix)+'</div>':"")+'</div>';
+   }).join("");
+ }
+ $("videoResult").innerHTML=
+  '<p class="kv"><b>Điểm video tổng:</b> '+audit.total+'/100 · <b>Kỹ thuật/hình/âm thanh:</b> '+audit.techScore+'/100 · <b>Kịch bản:</b> '+(scriptRes.words?scriptRes.score+"/100":"chưa có kịch bản")+'</p>'+
+  '<p class="kv"><b>File:</b> '+esc(meta.name)+' · '+meta.width+'x'+meta.height+' · '+fmtSec(meta.duration)+' · '+(meta.size/1048576).toFixed(1)+' MB · <b>Nền tảng:</b> '+esc(platform)+'</p>'+
+  '<h3>Kiểm tra kỹ thuật, hình ảnh và âm thanh</h3>'+renderItems(audit.items)+
+  '<h3>Kiểm tra content và kịch bản</h3>'+renderItems(scriptRes.items)+
+  '<p class="hint">Giới hạn: bot đo khung hình, chuyển động và âm thanh ngay trên trình duyệt; chưa OCR chữ trong video, chưa nhận diện khuôn mặt/sản phẩm và chưa tự nghe hiểu lời thoại. Dán kịch bản/transcript giúp phần content chính xác hơn.</p>';
+ toast("Đã chấm video xong.");
+}
+$("videoFile").addEventListener("change",function(){
+ var file=this.files&&this.files[0];if(!file)return;
+ if(videoState.url)URL.revokeObjectURL(videoState.url);
+ videoState.file=file;videoState.url=URL.createObjectURL(file);
+ $("videoPreview").src=videoState.url;
+ $("videoResult").innerHTML='<p class="hint">Đã chọn video '+esc(file.name)+'. Anh dán kịch bản nếu có rồi bấm “Chấm video ngay”.</p>';
+});
+$("btnScoreVideo").addEventListener("click",function(){scoreVideo().catch(function(e){$("videoResult").innerHTML='<p class="hint">Không đọc được video này trên trình duyệt. Anh thử file MP4/WebM khác giúp em nhé.</p>';});});
+$("btnUseScript").addEventListener("click",function(){
+ var script=$("videoScript").value.trim();
+ if(!script){toast("Anh dán kịch bản trước nhé.");return;}
+ $("content").value=script;state.overrides={};state.ignored={};score(true);
+ window.scrollTo({top:0,behavior:"smooth"});
+});
+
 renderHistory();
 }
 </script>
